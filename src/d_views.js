@@ -240,8 +240,8 @@ function viewSchedule(snap) {
     .map(
       (x, i) => `<span class="rp-tplrow" data-tpli="${i}"><span class="rp-tplname">${esc(x.name)}${x.name === def ? " <small>★ default</small>" : ""}</span><span class="rp-tplarr" aria-hidden="true">›</span>
         <span class="rp-tplsub">
-          <button class="rp-tplitem" data-tplact="replace" data-tplname="${esc(x.name)}" data-tpli="${i}">Apply to week<small>replaces empty blocks</small></button>
-          <button class="rp-tplitem" data-tplact="merge" data-tplname="${esc(x.name)}" data-tpli="${i}">Add to week<small>keeps this week's</small></button>
+          <button class="rp-tplitem" data-tplact="replace" data-tplname="${esc(x.name)}" data-tpli="${i}" title="Scroll to see the rest of the week">Apply to week<small>replaces empty blocks</small></button>
+          <button class="rp-tplitem" data-tplact="merge" data-tplname="${esc(x.name)}" data-tpli="${i}" title="Scroll to see the rest of the week">Add to week<small>keeps this week's</small></button>
           <button class="rp-tplitem" data-tplact="default" data-tplname="${esc(x.name)}" title="${esc(defTip)}">${x.name === def ? "★ Default · click to unset" : "Make default"}</button>
           <button class="rp-tplitem rp-danger" data-tplact="delete" data-tplname="${esc(x.name)}">Delete…</button>
         </span></span>`
@@ -253,7 +253,6 @@ function viewSchedule(snap) {
       <button class="rp-pill rp-tiny" data-tpl="save">Save week as template…</button>
       <button class="rp-pill rp-tiny" data-tpl="clear" title="Remove this week's blocks that hold no tasks">Clear week</button>
       ${ADDONS.schedBar.map((f) => f(ws)).join("")}
-      <span class="rp-schmsg" title="Drag in an empty spot to add a block, drag a block to move it, drag its bottom edge to resize it, hold ⌥ Option (Alt) while dragging to copy it, click to edit.">Drag to add, move or resize a block · ⌥ drag to copy one</span>
     </div>`;
   let heads = "";
   let untimed = "";
@@ -296,7 +295,7 @@ function viewSchedule(snap) {
       const top = Math.max(0, (s.start - startMin) * PPM);
       const h = Math.max(15, (Math.min(s.end, endMin) - Math.max(s.start, startMin)) * PPM);
       const n = ghost ? 0 : s.entries.length;
-      return `<div class="rp-tb ${ghost ? "rp-ghosttb" : ""} ${n ? "rp-tbfull" : ""} ${h < 40 ? "rp-short" : ""} ${colorCls(s.name)}" ${ghost ? "" : `data-tb="${esc(s.uid)}" data-date="${ymd(d)}" data-start="${s.start}" data-end="${s.end}" title="Drag to move · hold ⌥ Option (Alt) and drag to copy · click to edit"`} style="top:${top}px;height:${h}px">
+      return `<div class="rp-tb ${ghost ? "rp-ghosttb" : ""} ${n ? "rp-tbfull" : ""} ${h < 40 ? "rp-short" : ""} ${colorCls(s.name)}" ${ghost ? "" : `data-tb="${esc(s.uid)}" data-date="${ymd(d)}" data-start="${s.start}" data-end="${s.end}" title="Drag to move · ⌥ drag to duplicate · click to edit"`} style="top:${top}px;height:${h}px">
         <div class="rp-tbtime">${tmRange(s.start, s.end)}</div><div class="rp-tbname">${esc(s.name)}</div>${n ? `<div class="rp-tbn">${n} task${n > 1 ? "s" : ""}</div>` : ""}
         ${ghost ? "" : `<div class="rp-tbresize"></div>`}</div>`;
     };
@@ -307,7 +306,8 @@ function viewSchedule(snap) {
   let hours = "";
   for (let h = dayStartHour(); h < dayEndHour(); h++) hours += `<div class="rp-hour" style="height:${60 * PPM}px"><span>${hourLabel(h)}</span></div>`;
   const starter = starterWeekCard(tpls, def);
-  const ghostNote = !def && !starter ? `<div class="rp-schnote">Days with no blocks show your default sections (${esc(setting("defaultSections", "Anytime"))}) in the other views. Make a template the default to use it instead.</div>` : "";
+  // One line under the toolbar: what days without blocks show (until a template is the default), then the drag tips.
+  const ghostNote = `<div class="rp-schnote">${!def && !starter ? `<span>Days with no blocks show your default sections (${esc(setting("defaultSections", "Anytime"))}) in the other views. Make a template the default to use it instead.</span>` : ""}<span>Drag to add, move or resize a block · ⌥ drag to duplicate</span></div>`;
   return `<div class="rp-single rp-sched">${tbar}${starter}${ghostNote}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
     <div class="rp-sgrid-head" style="${scols}"><div class="rp-sgut"></div>${heads}</div>
     <div class="rp-sgrid-head rp-untimed" style="${scols}"><div class="rp-sgut"><span>No time</span></div>${untimed}</div>

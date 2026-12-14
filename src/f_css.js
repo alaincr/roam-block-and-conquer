@@ -585,7 +585,7 @@ const CSS = `
 /* Schedule's toolbar: one line; the tip at its end gives way first */
 .rp-schbar{flex-wrap:nowrap}
 .rp-schbar > *{flex-shrink:0}
-.rp-schbar .rp-schmsg{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:12px;color:var(--ink-3)}
+.rp-sched > .rp-schnote{display:flex;flex-wrap:wrap;gap:2px 22px}
 .rp-tplmenu{position:relative;display:inline-flex}
 .rp-tplbtn{display:inline-flex;gap:6px}
 .rp-tpllist{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:50;min-width:220px;flex-direction:column;padding:4px;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(28,34,48,.16)}

@@ -5,8 +5,8 @@ Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0
 ## Unreleased
 - Schedule: Templates is a menu. Each template has Apply to week, Add to week, Make default and Delete… beside it. Pointing at Apply or Add draws the template over the week as a faint dashed watercolor wash in each block's colors (Apply also hides the blocks it would replace; blocks holding tasks stay), and moving off takes it away; scrolling over the menu scrolls the week under it. Clicking applies at once (undo brings the week back). Delete asks first; weeks it was applied to keep their blocks.
 - Schedule: deleting a time block keeps its tasks planned for that day, in the day's untimed section (Anytime, or your first default section), instead of unplanning them.
-- Schedule: hold ⌥ Option (Alt) and drag a time block to copy it to another day or time; the original stays put. Hovering a block says so.
-- Schedule: the toolbar is one line, ending with the drag tips. Make default's tooltip says what a default template does: every day you haven't planned yet gets its blocks, so you build your week once.
+- Schedule: hold ⌥ Option (Alt) and drag a time block to duplicate it on another day or time; the original stays put. Hovering a block says so.
+- Schedule: the toolbar is one line; under it, one line says what days without blocks show (until a template is the default) and the drag tips: drag to add, move or resize a block, ⌥ drag to duplicate. Apply and Add say you can scroll to see the rest of the week. Make default's tooltip says what a default template does: every day you haven't planned yet gets its blocks, so you build your week once.
 - Settings: Welcome page › Show it next time, which says the welcome opens on Today the next time you open the planner.
 
 ## v0.7.13 (Dec 14, 2026), current
