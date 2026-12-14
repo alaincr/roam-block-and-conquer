@@ -1087,7 +1087,7 @@ function viewWelcome(snap) {
       .join("")}</div>
     <div class="rp-wnotes">
       <div><b>What it writes, and where</b><br>Plans go on year pages like ${p(yearTitle(today().getFullYear()))}. Setup lives on ${p(projectsTitle())} and, if you use them, ${p(`${prefix()}/Tags`)} and ${p(`${prefix()}/People`)}. Your tasks are never moved.</div>
-      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar${TEST ? "" : ", or ⌘⇧P (Ctrl+Shift+P on Windows)"}.</div>
+      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar, or ⌘⇧P (Ctrl+Shift+P on Windows).</div>
     </div>
     <div class="rp-wfoot"><button class="rp-pill rp-wskip" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
   </div></div>`;

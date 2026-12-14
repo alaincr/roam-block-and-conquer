@@ -127,15 +127,11 @@ function labStop(key) {
   if (h.views[ui.view]) ui.view = "day";
 }
 
-/* ================================================================ TEST BUILD
- * The onboarding branch installs beside the main extension: its own name, element ids and commands, and its own
- * pages (TEST.ns), so trying things out never touches the real setup. On merging to main, take this switch out. */
-const TEST = { name: "B&C test", ns: "Block & Conquer/New user", dayPlan: "Day plan (B&C test)", added: "Tasks added today (B&C test)" };
-const APP = TEST ? TEST.name : "Block & Conquer";
-const PANEL_ID = TEST ? "rpt-overlay" : "rp-overlay";
-const STYLE_ID = TEST ? "rpt-style" : "rp-style";
-const TOPBAR_ID = TEST ? "rpt-topbar-btn" : "rp-topbar-btn";
-const DAY_PLAN = TEST ? TEST.dayPlan : "Day plan";
+const APP = "Block & Conquer";
+const PANEL_ID = "rp-overlay";
+const STYLE_ID = "rp-style";
+const TOPBAR_ID = "rp-topbar-btn";
+const DAY_PLAN = "Day plan";
 
 const TODO_RE = /^\{\{\[\[TODO\]\]\}\}\s*|^\{\{TODO\}\}\s*/;
 const DONE_RE = /^\{\{\[\[DONE\]\]\}\}\s*|^\{\{DONE\}\}\s*/;
@@ -191,7 +187,7 @@ function setSetting(key, value) {
   settingPending.set(key, value);
   extAPI.settings.set(key, value);
 }
-const prefix = () => (TEST ? TEST.ns : "Block & Conquer"); // every graph uses the same page names
+const prefix = () => "Block & Conquer"; // every graph uses the same page names
 /* Whose plans these are. A solo graph has one plan per day, week and month. In a shared graph an add-on (collaboration)
  * names the person, and their plans carry their tag, e.g. "Day plan #[[Plans/Ana]]"; untagged plans count as yours too. */
 const planTag = () => (ADDONS.planOwner && ADDONS.planOwner()) || "";
@@ -199,7 +195,7 @@ const planTag = () => (ADDONS.planOwner && ADDONS.planOwner()) || "";
 const planUntagged = () => !(ADDONS.planOfOther && ADDONS.planOfOther());
 const dayPlanLabel = () => (planTag() ? `${DAY_PLAN} ${planTag()}` : DAY_PLAN);
 const poolLabel = (key) => `${key.startsWith("m:") ? "Month" : "Week"} plan ${planTag()}`;
-const ADDED_LABEL = TEST ? TEST.added : "Tasks added today"; // parent for tasks created in the planner, at the end of the daily note
+const ADDED_LABEL = "Tasks added today"; // parent for tasks created in the planner, at the end of the daily note
 const projectsTitle = () => `${prefix()}/Projects`;
 const templatesTitle = () => `${prefix()}/Schedule templates`;
 const yearTitle = (y) => `${prefix()}/${y}`;
@@ -1753,7 +1749,6 @@ function ttCategoriesBlock() {
   return childrenOf(page).find((c) => /categor/i.test(c.string) && !isMirror(c.uid)) || null;
 }
 async function syncTimeTracker() {
-  if (TEST) return; // the test build never touches Time Tracker's page
   if (setting("ttMirror", true) === false) return;
   if (ttBusy) return void (ttAgain = true);
   ttBusy = true;
@@ -2067,7 +2062,7 @@ function pickGoal(title, cur, weekOnly, note) {
 }
 
 /* The running timer, floating over Roam's own pages while the planner is closed. */
-const FLOAT_ID = TEST ? "rpt-floattimer" : "rp-floattimer";
+const FLOAT_ID = "rp-floattimer";
 function findRunning() {
   for (const p of Object.values(getDayPlans())) for (const s of p.sections) for (const e of s.entries) if (e.open && e.taskUid) return e;
   return null;
@@ -4191,7 +4186,7 @@ function viewWelcome(snap) {
       .join("")}</div>
     <div class="rp-wnotes">
       <div><b>What it writes, and where</b><br>Plans go on year pages like ${p(yearTitle(today().getFullYear()))}. Setup lives on ${p(projectsTitle())} and, if you use them, ${p(`${prefix()}/Tags`)} and ${p(`${prefix()}/People`)}. Your tasks are never moved.</div>
-      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar${TEST ? "" : ", or ⌘⇧P (Ctrl+Shift+P on Windows)"}.</div>
+      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar, or ⌘⇧P (Ctrl+Shift+P on Windows).</div>
     </div>
     <div class="rp-wfoot"><button class="rp-pill rp-wskip" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
   </div></div>`;
@@ -5335,7 +5330,7 @@ function showKeys() {
   return modal(
     `<div class="rp-narrow"><div class="rp-modal-title">Shortcuts</div>
      <div class="rp-keys">
-       ${TEST ? "" : `<span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>`}
+       <span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>
        <span>${k("L", "M", "W", "S", "D", "T")}</span><span>Master list, Months, Weeks, Schedule, Days, Today</span>
        <span>${k("N")}</span><span>New task (Master list, Today)</span>
        <span>${k("I")}</span><span>New milestone (Master list)</span>
@@ -6390,7 +6385,7 @@ function addStyle() {
   }
 }
 /* Optional link in Roam's left sidebar, under Daily Notes / Graph Overview / All Pages. */
-const SIDEBAR_ID = TEST ? "rp-sidebar-link-test" : "rp-sidebar-link";
+const SIDEBAR_ID = "rp-sidebar-link";
 let sidebarObserver = null;
 function addSidebarLink() {
   const existing = document.getElementById(SIDEBAR_ID);
@@ -6466,7 +6461,7 @@ function onload({ extensionAPI }) {
   setTimeout(loadBTNames, 3000);
   const cmd = (label, callback) => extensionAPI.ui.commandPalette.addCommand({ label, callback });
   // Cmd-Shift-P (Ctrl-Shift-P on Windows) by default; change it in Roam's Hotkeys settings.
-  extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, ...(TEST ? {} : { "default-hotkey": "defmod-shift-p" }), callback: () => togglePanel() });
+  extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, "default-hotkey": "defmod-shift-p", callback: () => togglePanel() });
   cmd(`${APP}: Days of this week`, () => openPanel("days"));
   cmd(`${APP}: Weeks`, () => openPanel("weeks"));
   cmd(`${APP}: Months`, () => openPanel("months"));
