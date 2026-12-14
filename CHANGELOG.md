@@ -3,6 +3,8 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
+- New-task box: the line under the due, + and ~ lists reads as one action: choose with the arrows, then Enter, Tab or Space to set it. Space picks once you've moved with the arrows, or when what you typed (3d, next wed, 20m) is the highlighted choice; otherwise it's just a space.
+- First run: the welcome and the Getting started pill are for new graphs only. A graph that already has projects and plans when it's first opened with this version counts as set up; Settings › Show the welcome still brings the welcome back.
 - New-task box: the +plan hint goes once anything is planned (you can still add a week or month alongside a day; the hint just stops asking).
 - New-task box: the due and + lists keep matching through a space, so next wed, this fri and in 3 days show their date as you type. A line at the bottom of the due, + and ~ lists says Enter or Tab sets it, and Space does too for one typed out. Tab works like Enter after a typed-out one.
 - New-task box: a task being typed survives the once-a-minute refresh (its text, pills and cursor stay put); before, the box could empty itself mid-sentence.

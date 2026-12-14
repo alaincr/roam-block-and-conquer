@@ -946,7 +946,7 @@ function showKeys() {
   return modal(
     `<div class="rp-narrow"><div class="rp-modal-title">Shortcuts</div>
      <div class="rp-keys">
-       ${TEST ? "" : `<span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>`}
+       <span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>
        <span>${k("L", "M", "W", "S", "D", "T")}</span><span>Master list, Months, Weeks, Schedule, Days, Today</span>
        <span>${k("N")}</span><span>New task (Master list, Today)</span>
        <span>${k("I")}</span><span>New milestone (Master list)</span>
@@ -1602,10 +1602,8 @@ function acDraw() {
       .join("") +
     (ac.kind === "proj"
       ? acFoot(`${acK("Enter")} put it here · ${acK("Esc")} keep as text`)
-      : ac.kind === "est"
-      ? acFoot(`${acK("↑↓")} choose · ${acK("Enter")} or ${acK("Tab")} sets it · any time works (20m, 1h25): finish with ${acK("Space")} too`)
-      : ac.kind === "due" || ac.kind === "plan"
-      ? acFoot(`${acK("↑↓")} choose · ${acK("Enter")} or ${acK("Tab")} sets it · typed out (3d, next wed), ${acK("Space")} does too`)
+      : ac.kind === "est" || ac.kind === "due" || ac.kind === "plan"
+      ? acFoot(`${acK("↑↓")} choose, then ${acK("Enter")}, ${acK("Tab")} or ${acK("Space")} to set it`)
       : "");
   acPlace();
 }
@@ -1622,7 +1620,7 @@ function acInput(e) {
   const list = cascade ? null : acList(mt);
   if (!cascade && !list.filter((x) => !x.sep).length) return acClose();
   if (!ac || ac.el !== el) acOpenBox(el);
-  Object.assign(ac, { kind: mt.kind, src: mt.src, trigger: mt.trigger, start: mt.start, head: mt.head || "", list, mode: cascade ? "cascade" : "list" });
+  Object.assign(ac, { kind: mt.kind, src: mt.src, trigger: mt.trigger, start: mt.start, head: mt.head || "", list, mode: cascade ? "cascade" : "list", moved: false });
   if (cascade) Object.assign(ac, { sel: [0], focus: 0 });
   else ac.sel = mt.soft ? -1 : list.findIndex((x) => !x.sep);
   acDraw();
@@ -1828,13 +1826,14 @@ function acKey(e) {
     while (ac.list[i].sep);
     ac.sel = i;
   };
-  if (k === "ArrowDown" || k === "ArrowUp") step(k === "ArrowDown" ? 1 : -1);
-  else if (k === "Enter" || k === "Tab") acPick(ac.sel);
+  const own = ac.list[ac.sel]?.always;
+  if (k === "ArrowDown" || k === "ArrowUp") (step(k === "ArrowDown" ? 1 : -1), (ac.moved = true));
+  else if (k === "Enter" || k === "Tab" || (k === " " && ac.kind !== "tag" && ac.kind !== "proj" && ac.sel >= 0 && (ac.moved || own))) acPick(ac.sel);
   else if (k === "Escape") acClose();
   else return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  if (ac && ac.mode === "list" && !(k === "Enter" || k === "Tab")) acDraw();
+  if (ac && ac.mode === "list" && !(k === "Enter" || k === "Tab" || k === " ")) acDraw();
 }
 /* On Enter in a new task's box: take the tokens out of the text and say what they set. Typed-out ones work too
  * (~45m stays in the text as the estimate; "due fri", "due 12/23", "+tomorrow", "+next-week"). */
@@ -2004,7 +2003,7 @@ function addStyle() {
   }
 }
 /* Optional link in Roam's left sidebar, under Daily Notes / Graph Overview / All Pages. */
-const SIDEBAR_ID = TEST ? "rp-sidebar-link-test" : "rp-sidebar-link";
+const SIDEBAR_ID = "rp-sidebar-link";
 let sidebarObserver = null;
 function addSidebarLink() {
   const existing = document.getElementById(SIDEBAR_ID);
@@ -2080,7 +2079,7 @@ function onload({ extensionAPI }) {
   setTimeout(loadBTNames, 3000);
   const cmd = (label, callback) => extensionAPI.ui.commandPalette.addCommand({ label, callback });
   // Cmd-Shift-P (Ctrl-Shift-P on Windows) by default; change it in Roam's Hotkeys settings.
-  extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, ...(TEST ? {} : { "default-hotkey": "defmod-shift-p" }), callback: () => togglePanel() });
+  extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, "default-hotkey": "defmod-shift-p", callback: () => togglePanel() });
   cmd(`${APP}: Days of this week`, () => openPanel("days"));
   cmd(`${APP}: Weeks`, () => openPanel("weeks"));
   cmd(`${APP}: Months`, () => openPanel("months"));

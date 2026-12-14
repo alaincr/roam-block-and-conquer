@@ -900,6 +900,7 @@ function render() {
     snap = snapshot();
     ui.lastCount = snap.tasks.filter((x) => !x.someday).length;
     organize(snap);
+    firstOpen(snap);
     const views = { day: viewDay, days: viewDays, weeks: viewWeeks, months: viewMonths, schedule: viewSchedule, process: viewProcess, stats: viewStats };
     const body = ui.view === "day" && welcomeShown(snap) ? viewWelcome(snap) : views[ui.view] ? views[ui.view](snap) : ADDONS.views[ui.view] ? ADDONS.views[ui.view].view(snap) : ui.masterMode === "due" ? viewBoard(snap) : viewMiller(snap);
     // Close the popup once its task is done or deleted (one opened on a finished task stays while the block exists)
@@ -1036,7 +1037,15 @@ function welcomeSteps(snap) {
     { done: blocks, title: "Block out your days", text: "Draw time blocks on Schedule (Deep work, Meetings…), start from a typical week, or skip time blocks and just use morning, afternoon and evening.", act: "welcome:schedule", btn: "Open Schedule" },
   ];
 }
-const welcomeShown = (snap) => !setting("welcomeDone", false) && (ui.welcome || !welcomeSteps(snap).every((s) => s.done || s.optional));
+/* Decided the first time the planner opens: a graph that already has projects and plans is set up, so it gets neither
+   the welcome nor the Getting started pill (Settings › Show the welcome still brings it back). */
+function firstOpen(snap) {
+  if (setting("welcomeDone", null) !== null) return;
+  const setUp = !!organize(snap).tree && Object.keys(snap.plans).length > 0;
+  setSetting("welcomeDone", setUp);
+  if (setUp) setSetting("welcomeQuiet", true);
+}
+const welcomeShown = (snap) => (firstOpen(snap), !setting("welcomeDone", false) && (ui.welcome || !welcomeSteps(snap).every((s) => s.done || s.optional)));
 function viewWelcome(snap) {
   const steps = welcomeSteps(snap);
   const next = steps.findIndex((s) => !s.done);
@@ -1053,7 +1062,7 @@ function viewWelcome(snap) {
       .join("")}</div>
     <div class="rp-wnotes">
       <div><b>What it writes, and where</b><br>Plans go on year pages like ${p(yearTitle(today().getFullYear()))}. Setup lives on ${p(projectsTitle())} and, if you use them, ${p(`${prefix()}/Tags`)} and ${p(`${prefix()}/People`)}. Your tasks are never moved.</div>
-      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar${TEST ? "" : ", or ⌘⇧P (Ctrl+Shift+P on Windows)"}.</div>
+      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar, or ⌘⇧P (Ctrl+Shift+P on Windows).</div>
     </div>
     <div class="rp-wfoot"><button class="rp-pill rp-wskip" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
   </div></div>`;
@@ -1202,7 +1211,7 @@ async function useStarterWeek(k, ws) {
 
 /* Skipped the welcome with steps still to do? A small pill in the header brings it back. */
 function gettingStartedPill(snap) {
-  if (!setting("welcomeDone", false) || ui.view === "process") return "";
+  if (!setting("welcomeDone", false) || setting("welcomeQuiet", false) || ui.view === "process") return "";
   const st = welcomeSteps(snap).filter((x) => !x.optional);
   const done = st.filter((x) => x.done).length;
   return done < st.length ? `<button class="rp-pill" data-act-global="welcome:show" title="Getting started: show the welcome and its setup steps">Getting started ${done}/${st.length}</button>` : "";
