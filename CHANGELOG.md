@@ -2,7 +2,7 @@
 
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
-## Unreleased
+## v0.7.13 (Dec 14, 2026), current
 - New-task box: the line under the due, + and ~ lists reads as one action: choose with the arrows, then Enter, Tab or Space to set it. Space picks once you've moved with the arrows, or when what you typed (3d, next wed, 20m) is the highlighted choice; otherwise it's just a space.
 - First run: the welcome and the Getting started pill are for new graphs only. A graph that already has projects and plans when it's first opened with this version counts as set up; Settings › Show the welcome still brings the welcome back.
 - New-task box: the +plan hint goes once anything is planned (you can still add a week or month alongside a day; the hint just stops asking).
@@ -28,7 +28,7 @@ Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0
 - Better Tasks: Automatic, Always or Never, side by side, saying whether it found Better Tasks.
 - A ? button (and the ? key) shows every shortcut, with a link to the Guide. Empty lists say what to do next.
 
-## v0.7.12 (Dec 14, 2026), current
+## v0.7.12 (Dec 14, 2026)
 - New-task box: a grey hint says what you can type, (/project #tag @person ~time due +plan), shortened to the symbols where space is tight. Each symbol opens a menu, worked with the arrows and Enter or the mouse: / puts the task in a project or milestone (categories, projects and milestones as cascading columns, or a search once you type), ~ an estimate (with your usual one marked), due a deadline, and + a plan in the Master list and Today (today, tomorrow, this or next week, this or next month, or Pick a date: a calendar worked with the keyboard, where W picks the week and M the month, and pointing at a week number highlights it; type +cal to get there). In Today, a + plan replaces planning it for today. Typed-out forms work too: due fri, due 12/23, +tomorrow, +next-week.
 - Categories, projects and milestones: their ⋯ menu stays open while you change things in it (type, color, icon, days, people's roles), saving each change; it closes on Close or a click outside. Changes show at once and the menu updates in place, without redrawing. Due, Planned, a goal, adding someone and renaming open their dialog on top of it, as on a task. People come first, then Due and Planned, as on a task. Days that count shows what it follows now with a dashed outline instead of "(now weekdays)", with a gap before the buttons below.
 - Breadcrumbs: a group's breadcrumb sits a little closer to its first task.
