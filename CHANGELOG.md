@@ -3,6 +3,8 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
+- Projects and milestones on plans: the ⋯ menu and context buttons work again when you click their icon (they read the project from the icon, which doesn't carry it, so nothing opened).
+- Breadcrumbs: a task filed straight under a category, with no project, shows its category instead of no breadcrumb at all.
 - Deleting a task: the confirm adds Keep block, remove to-do, which takes the {{[[TODO]]}} off and the task off its plans (tracked time stays as a record) but leaves the block, its text and anything under it where they are. Delete is still the default (Enter picks it).
 - Schedule: Templates is a menu. Each template has Apply to week, Add to week, Make default and Delete… beside it. Pointing at Apply or Add draws the template over the week as a faint dashed watercolor wash in each block's colors (Apply also hides the blocks it would replace; blocks holding tasks stay), and moving off takes it away; scrolling over the menu scrolls the week under it. Clicking applies at once (undo brings the week back). Delete asks first; weeks it was applied to keep their blocks.
 - Schedule: deleting a time block keeps its tasks planned for that day, in the day's untimed section (Anytime, or your first default section), instead of unplanning them.

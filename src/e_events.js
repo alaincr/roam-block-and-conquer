@@ -264,18 +264,20 @@ async function onClick(e) {
     }
     return;
   }
+  // These buttons hold an icon, so read the node from the button, not from the icon that was clicked.
+  const nodeOfBtn = t.closest("[data-act]")?.dataset.node;
   if (a === "nodedone") {
     e.stopPropagation();
     t.checked = false;
-    return nodeDone(t.dataset.node);
+    return nodeDone(nodeOfBtn);
   }
   if (a === "nodectx") {
     e.stopPropagation();
-    return t.dataset.node && showContext(t.dataset.node);
+    return nodeOfBtn && showContext(nodeOfBtn);
   }
   if (a === "nodemenu") {
     e.stopPropagation();
-    return openNodeMenu(t.dataset.node);
+    return nodeOfBtn && openNodeMenu(nodeOfBtn);
   }
   const info = cardInfo(t);
   if (!info) return;

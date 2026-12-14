@@ -139,7 +139,9 @@ function crumbPath(task, snap) {
   if (!n) return null;
   const path = [];
   for (let x = n; x; x = x.parent) if (mode === "Full path" || x.type !== "category") path.unshift(x.label);
-  return path.length ? path : null;
+  // A task filed straight under a category (no project) shows the category rather than nothing.
+  if (!path.length) path.push(n.label);
+  return path;
 }
 function crumbsFor(task, snap) {
   const path = crumbPath(task, snap);

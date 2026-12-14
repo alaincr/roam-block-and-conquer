@@ -2584,7 +2584,9 @@ function crumbPath(task, snap) {
   if (!n) return null;
   const path = [];
   for (let x = n; x; x = x.parent) if (mode === "Full path" || x.type !== "category") path.unshift(x.label);
-  return path.length ? path : null;
+  // A task filed straight under a category (no project) shows the category rather than nothing.
+  if (!path.length) path.push(n.label);
+  return path;
 }
 function crumbsFor(task, snap) {
   const path = crumbPath(task, snap);
@@ -4623,18 +4625,20 @@ async function onClick(e) {
     }
     return;
   }
+  // These buttons hold an icon, so read the node from the button, not from the icon that was clicked.
+  const nodeOfBtn = t.closest("[data-act]")?.dataset.node;
   if (a === "nodedone") {
     e.stopPropagation();
     t.checked = false;
-    return nodeDone(t.dataset.node);
+    return nodeDone(nodeOfBtn);
   }
   if (a === "nodectx") {
     e.stopPropagation();
-    return t.dataset.node && showContext(t.dataset.node);
+    return nodeOfBtn && showContext(nodeOfBtn);
   }
   if (a === "nodemenu") {
     e.stopPropagation();
-    return openNodeMenu(t.dataset.node);
+    return nodeOfBtn && openNodeMenu(nodeOfBtn);
   }
   const info = cardInfo(t);
   if (!info) return;
