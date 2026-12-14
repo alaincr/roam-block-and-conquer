@@ -5886,7 +5886,7 @@ function settingsGroups() {
       id: "showCalendar",
       defaultOn: true,
       name: "Show Google Calendar events",
-      description: `On Schedule and Today, read through the Google extension by RoamJS (Roam Depot), which keeps your sign-in and which calendars to show. Nothing is written to your graph.${calApi() ? "" : " The Google extension isn't installed yet."}`,
+      description: `On Schedule and Today. Read through the Google extension by RoamJS (Roam Depot), which knows your sign-in and which calendars to show. Nothing is written to your graph, and Block & Conquer does not have access to your Google account.${calApi() ? "" : " The Google extension isn't installed yet."}`,
       action: { type: "switch", onChange: (e) => (e.target.checked ? labStart("calendar") : labStop("calendar"), setTimeout(render, 0)) },
     },
     { id: "defaultSections", name: "Default day sections", description: "Comma-separated. Days with no time blocks (and no default template) start with these. Default: Anytime, for tasks planned for the day but not for a particular time.", action: { type: "input", placeholder: "Anytime" } },
