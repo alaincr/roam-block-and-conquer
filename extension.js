@@ -3900,6 +3900,26 @@ function headerHtml(snap) {
   </header>`;
 }
 
+/* A redraw (the minute timer, a change elsewhere) must not lose a task being typed: find the same box again
+   after it and put back its text, its pills and the cursor. */
+function keepTyping(root) {
+  const el = document.activeElement;
+  if (!el || !root.contains(el) || !el.matches(".rp-add, .rp-madd") || (!el.value && !el._rpTok?.length)) return null;
+  const attrs = ["data-day", "data-pool", "data-sec", "data-addkey", "data-addkind", "data-rmtask"].filter((a) => el.hasAttribute(a));
+  const sel = `.${el.classList[0]}` + attrs.map((a) => `[${a}="${window.CSS.escape(el.getAttribute(a))}"]`).join("");
+  const { value, _rpTok: toks, selectionStart: at } = el;
+  acClose();
+  return () => {
+    const again = root.querySelector(sel);
+    if (!again) return;
+    again.value = value;
+    again._rpTok = toks;
+    again.focus();
+    again.setSelectionRange(at, at);
+    tkRow(again);
+  };
+}
+
 /* While a weeks calendar scrolls: the month plan bar follows the month in view, and on Weeks, so does the title. */
 function trackMonth(root) {
   const sc = root.querySelector(".rp-weeks.rp-scroll");
@@ -3935,6 +3955,7 @@ function render() {
   const scroll = {};
   root.querySelectorAll("[data-scroll]").forEach((el) => (scroll[el.dataset.scroll] = el.scrollTop));
   const focused = document.activeElement && root.contains(document.activeElement) && document.activeElement.classList.contains("rp-filter");
+  const typing = keepTyping(root);
   let snap;
   try {
     snap = snapshot();
@@ -3980,6 +4001,7 @@ function render() {
   if (again) again.focus();
   else if (madd) madd.focus();
   else if (!document.activeElement || document.activeElement === document.body) root.focus({ preventScroll: true });
+  if (typing) typing();
   if (focused) {
     const f = root.querySelector(".rp-filter");
     if (f) {
@@ -5353,9 +5375,33 @@ function planItems() {
     { label: "Pick a date…", note: "calendar", keys: "pick date calendar day week month", cal: true },
   ];
 }
-function estItems() {
+/* Minutes in a typed estimate: 20, 20m, 1h, 1.5h, 1h25, 1h25m. */
+function estMinutes(q) {
+  const m = String(q).toLowerCase().match(/^(?:(\d+(?:[.,]\d+)?)h)?(?:(\d+)m?)?$/);
+  if (!m || (!m[1] && !m[2])) return null;
+  const v = Math.round(parseFloat((m[1] || "0").replace(",", ".")) * 60) + +(m[2] || 0);
+  return v > 0 ? v : null;
+}
+function estItems(q = "") {
   const usual = usualEstimate();
-  return [15, 30, 45, 60, 90, 120].map((m) => ({ label: estText(m), note: m === usual ? "your usual" : "", insert: `~${estText(m)}` }));
+  const preset = [15, 30, 45, 60, 90, 120];
+  const list = preset.map((m) => ({ label: estText(m), note: m === usual ? "your usual" : "", insert: `~${estText(m)}` }));
+  // Any amount typed (~20m, ~1h20, ~1.5h, or just ~20 for minutes) is offered first.
+  const own = q && estMinutes(q);
+  if (own && !preset.includes(own)) list.unshift({ label: estText(own), note: "", insert: `~${estText(own)}`, always: true });
+  return list;
+}
+/* A day typed after due or + (3d, fri, next wed is typed out, 12/23) is offered first. */
+function ownWhen(q, kind) {
+  if (!q) return null;
+  if (kind === "plan") {
+    const p = planWord(q);
+    if (!p) return null;
+    const label = p.level === "day" ? shortDate(p.date) : p.level === "week" ? `Week of ${acMd(p.date)}` : `${MONTHS[p.date.getMonth()]} ${p.date.getFullYear()}`;
+    return { label, note: "", text: `+${label}`, pick: { kind: "plan", value: p }, always: true };
+  }
+  const d = parseWhen(q);
+  return d ? { label: shortDate(d), note: "", text: `due ${acMd(d)}`, pick: { kind: "due", value: d }, always: true } : null;
 }
 const liveNodes = (list) => (list || []).filter((n) => !n.done);
 /* What the text before the cursor asks for, if anything. */
@@ -5389,9 +5435,15 @@ function acList(mt) {
     hit.sort((a, b) => !a.label.toLowerCase().startsWith(q) - !b.label.toLowerCase().startsWith(q) || a.depth - b.depth);
     return hit.slice(0, 8).map((n) => ({ label: n.label, note: n.parent ? n.parent.label : "", node: n }));
   }
-  const all = mt.kind === "due" ? dueItems() : mt.kind === "plan" ? planItems() : estItems();
+  if (mt.kind === "est") {
+    const all = estItems(q);
+    return q ? all.filter((x) => x.always || acHit(x, q)) : all;
+  }
+  const all = mt.kind === "due" ? dueItems() : planItems();
   if (!q) return all;
-  return all.filter((x) => !x.sep && acHit(x, q));
+  const own = ownWhen(q, mt.kind);
+  const hits = all.filter((x) => !x.sep && acHit(x, q));
+  return own && !hits.some((x) => x.pick && +((x.pick.value.date || x.pick.value)) === +((own.pick.value.date || own.pick.value)) && (x.pick.value.level || "") === (own.pick.value.level || "")) ? [own, ...hits] : hits;
 }
 function acOpenBox(el) {
   acClose();
@@ -5525,9 +5577,10 @@ function cutText(el, a, b) {
   el.setSelectionRange(pre.length, pre.length);
 }
 /* Pills: what's been picked for a new task, each in its own color (a tag's or a person's own, a project's color and icon). */
-const SINGLE_TOK = ["node", "est", "due", "plan"];
+const SINGLE_TOK = ["node", "est", "due"];
 function addTok(el, tok) {
-  const list = (el._rpTok = (el._rpTok || []).filter((t) => !(SINGLE_TOK.includes(tok.kind) && t.kind === tok.kind) && !(tok.insert && t.insert === tok.insert)));
+  const same = (t) => (SINGLE_TOK.includes(tok.kind) && t.kind === tok.kind) || (tok.kind === "plan" && t.kind === "plan" && t.value.level === tok.value.level) || (tok.insert && t.insert === tok.insert);
+  const list = (el._rpTok = (el._rpTok || []).filter((t) => !same(t)));
   list.push(tok);
   tkRow(el);
 }
@@ -5544,7 +5597,7 @@ function tokHtml(t) {
   if (t.kind === "due") return `<span class="rp-tkpill rp-tkdue">Due ${esc(shortDate(t.value))}</span>`;
   if (t.kind === "plan") {
     const { level, date } = t.value;
-    const label = level === "day" ? shortDate(date) : level === "week" ? `Week ${weekNum(date)} · ${acMd(date)}–${acMd(addDays(date, 6))}` : `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+    const label = level === "day" ? shortDate(date) : level === "week" ? `Week ${weekNum(date)} · ${acMd(date)}–${addDays(date, 6).getMonth() === date.getMonth() ? addDays(date, 6).getDate() : acMd(addDays(date, 6))}` : `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
     return `<span class="rp-tkpill rp-c-blue">▸ ${esc(label)}</span>`;
   }
   return "";
@@ -5571,7 +5624,12 @@ function tkRow(el) {
   const used = new Set(toks.map((t) => t.kind));
   const hints = ((el.getAttribute("placeholder") || "").match(/\(([^)]*)\)\s*$/) || ["", ""])[1]
     .split(" ")
-    .filter((h) => h && !used.has(HINT_KIND[h[0]]));
+    .filter((h) => {
+      const k = HINT_KIND[h[0]];
+      if (k === "tag" || k === "person") return true; // there can be more than one
+      if (k === "plan") return toks.filter((t) => t.kind === "plan").length < 3;
+      return h && !used.has(k);
+    });
   row.innerHTML =
     toks.map((t, i) => `<span class="rp-tk">${tokHtml(t)}<button type="button" class="rp-tkx" data-tkx="${i}" title="Remove" aria-label="Remove">×</button></span>`).join("") +
     (hints.length ? `<span class="rp-tkhint">${hints.map(esc).join(" ")}</span>` : "");
@@ -5646,6 +5704,13 @@ function acKey(e) {
     tkRow(f);
     return;
   }
+  // Enter right after a typed-out token (~20m, due 3d, +next fri) makes it a pill and stays in the box.
+  if (e.key === "Enter" && f.matches?.(AC_FIELDS) && (!ac || ac.el !== f || ac.sel < 0) && typedToken(f, true)) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    acClose();
+    return;
+  }
   if (!ac || e.target !== ac.el) return;
   const k = e.key;
   if (ac.mode === "cal") {
@@ -5698,41 +5763,54 @@ function acKey(e) {
 }
 /* On Enter in a new task's box: take the tokens out of the text and say what they set. Typed-out ones work too
  * (~45m stays in the text as the estimate; "due fri", "due 12/23", "+tomorrow", "+next-week"). */
+/* A day in words: today, tomorrow, 3d (in 3 days), 2w, fri (the next Friday, or today), this fri, next fri (in next
+ * week), 12/23, dec 23. */
 function parseWhen(w) {
   const t = today();
-  const s = w.toLowerCase();
-  if (s === "today") return t;
-  if (s === "tomorrow") return addDays(t, 1);
-  const wd = WEEKDAYS.findIndex((x) => x.toLowerCase().startsWith(s) && s.length >= 3);
-  if (wd >= 0) return addDays(t, ((wd - t.getDay() + 7) % 7) || 7);
-  const m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
-  if (m) {
-    let y = m[3] ? +m[3] : t.getFullYear();
-    if (y < 100) y += 2000;
-    let d = new Date(y, +m[1] - 1, +m[2]);
-    if (!m[3] && d < t) d = new Date(y + 1, +m[1] - 1, +m[2]);
-    return isNaN(d) ? null : d;
+  const s = String(w).toLowerCase().trim().replace(/\s+/g, " ").replace(/^in /, "");
+  if (s === "today" || s === "tod") return t;
+  if (s === "tomorrow" || s === "tmr" || s === "tom") return addDays(t, 1);
+  let m = s.match(/^(\d+) ?(d|days?|w|wks?|weeks?)$/);
+  if (m) return addDays(t, +m[1] * (m[2][0] === "w" ? 7 : 1));
+  m = s.match(/^(?:(this|next) )?([a-z]{3,})$/);
+  const wd = m ? WEEKDAYS.findIndex((x) => x.toLowerCase().startsWith(m[2])) : -1;
+  if (wd >= 0) {
+    const ws = weekStartOf(t);
+    const off = (wd - ws.getDay() + 7) % 7;
+    if (m[1] === "next") return addDays(ws, 7 + off);
+    const d = addDays(ws, off);
+    return d < t ? addDays(d, 7) : d;
   }
-  return null;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/) || null;
+  let y, mo, da;
+  if (m) [y, mo, da] = [m[3] ? +m[3] : null, +m[1] - 1, +m[2]];
+  else if ((m = s.match(/^([a-z]{3})[a-z]* (\d{1,2})$/)) && MON3.some((x) => x.toLowerCase() === m[1])) [y, mo, da] = [null, MON3.findIndex((x) => x.toLowerCase() === m[1]), +m[2]];
+  else return null;
+  if (y != null && y < 100) y += 2000;
+  let d = new Date(y ?? t.getFullYear(), mo, da);
+  if (y == null && d < t) d = new Date(t.getFullYear() + 1, mo, da);
+  return isNaN(d) ? null : d;
 }
-const WHEN_WORD = "today|tomorrow|mon\\w*|tue\\w*|wed\\w*|thu\\w*|fri\\w*|sat\\w*|sun\\w*|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?";
-const PLAN_WORD = `${WHEN_WORD}|this-?week|next-?week|this-?month|next-?month|week|month`;
+const WHEN_WORD = "(?:in )?\\d+ ?(?:days?|d|weeks?|wks?|w)|today|tod|tomorrow|tmr|tom|(?:(?:this|next) )?(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \\d{1,2}";
+const PLAN_WORD = `this[- ]?week|next[- ]?week|this[- ]?month|next[- ]?month|week|month|${WHEN_WORD}`;
 function planWord(w) {
   const t = today();
-  const s = w.toLowerCase().replace("-", "");
+  const s = w.toLowerCase().replace(/[- ]/g, "");
   const lv = { week: ["week", weekStartOf(t)], thisweek: ["week", weekStartOf(t)], nextweek: ["week", addDays(weekStartOf(t), 7)], month: ["month", monthStart(t)], thismonth: ["month", monthStart(t)], nextmonth: ["month", monthStart(t, 1)] }[s];
   if (lv) return { level: lv[0], date: lv[1] };
   const d = parseWhen(w);
   return d ? { level: "day", date: d } : null;
 }
 /* Typed out in full and followed by a space (~45m, due fri, +tomorrow), a token turns into its pill too. */
-function typedToken(el) {
+function typedToken(el, atEnter = false) {
   if (!isNewTaskField(el)) return false;
   const before = el.value.slice(0, el.selectionStart);
-  let m = before.match(/(^|\s)(~\d+(?:[.,]\d+)?h(?:\d+m?)?|~\d+m) $/i);
-  let tok = m && parseEstimate(m[2]) ? { kind: "est", value: parseEstimate(m[2]) } : null;
-  if (!tok && (m = before.match(new RegExp(`(^|\\s)due (${WHEN_WORD}) $`, "i")))) tok = parseWhen(m[2]) && { kind: "due", value: parseWhen(m[2]) };
-  if (!tok && planAllowed(el) && (m = before.match(new RegExp(`(^|\\s)\\+(${PLAN_WORD}) $`, "i")))) tok = planWord(m[2]) && { kind: "plan", value: planWord(m[2]) };
+  const end = atEnter ? "\\s*$" : " $";
+  let m = before.match(new RegExp(`(^|\\s)~(\\d+(?:[.,]\\d+)?h(?:\\d+m?)?|\\d+m|\\d+)${end}`, "i"));
+  const mins = m && estMinutes(m[2]);
+  let tok = mins ? { kind: "est", value: mins } : null;
+  if (!tok && (m = before.match(new RegExp(`(^|\\s)due (${WHEN_WORD})${end}`, "i")))) tok = parseWhen(m[2]) && { kind: "due", value: parseWhen(m[2]) };
+  if (!tok && planAllowed(el) && (m = before.match(new RegExp(`(^|\\s)\\+(${PLAN_WORD})${end}`, "i")))) tok = planWord(m[2]) && { kind: "plan", value: planWord(m[2]) };
   if (!tok) return false;
   cutText(el, before.length - m[0].length + m[1].length, before.length);
   addTok(el, tok);
@@ -5742,9 +5820,11 @@ function typedToken(el) {
 function takeTokens(el, text) {
   const out = {};
   const inserts = [];
+  out.plans = [];
   for (const t of el._rpTok || []) {
     if (t.kind === "tag" || t.kind === "person") inserts.push(t.insert);
     else if (t.kind === "est") inserts.push(`~${estText(t.value)}`);
+    else if (t.kind === "plan") out.plans.push(t.value);
     else out[t.kind] = t.value;
   }
   el._rpTok = [];
@@ -5756,9 +5836,9 @@ function takeTokens(el, text) {
   });
   if (planAllowed(el))
     text = text.replace(new RegExp(`(^|\\s)\\+(${PLAN_WORD})(?=\\s|$)`, "i"), (m0, sp, w) => {
-      const p = !out.plan && planWord(w);
-      if (!p) return m0;
-      out.plan = p;
+      const p = planWord(w);
+      if (!p || out.plans.some((x) => x.level === p.level)) return m0;
+      out.plans.push(p);
       return sp;
     });
   text = text.replace(/\s{2,}/g, " ").trim();
@@ -5773,11 +5853,13 @@ async function applyTokens(uid, tk) {
     if (n) await setProject(uid, n);
   }
   if (tk.due) await setDue(uid, tk.due);
-  if (!tk.plan) return false;
-  const { level, date } = tk.plan;
-  if (level === "day") await planForDay(uid, date);
-  else await place({ taskUid: uid }, { kind: "pool", title: level === "week" ? weekTitle(date) : monthTitle(date) });
-  return true;
+  // Plans stack: a month, a week and a day picked together are all kept.
+  const plans = [...(tk.plans || [])].sort((a, b) => ["month", "week", "day"].indexOf(a.level) - ["month", "week", "day"].indexOf(b.level));
+  for (const { level, date } of plans) {
+    if (level === "day") await planForDay(uid, date);
+    else await place({ taskUid: uid }, { kind: "pool", title: level === "week" ? weekTitle(date) : monthTitle(date) });
+  }
+  return plans.length > 0;
 }
 function closePanel() {
   clearInterval(tickTimer);

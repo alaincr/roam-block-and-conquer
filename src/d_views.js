@@ -828,6 +828,26 @@ function headerHtml(snap) {
   </header>`;
 }
 
+/* A redraw (the minute timer, a change elsewhere) must not lose a task being typed: find the same box again
+   after it and put back its text, its pills and the cursor. */
+function keepTyping(root) {
+  const el = document.activeElement;
+  if (!el || !root.contains(el) || !el.matches(".rp-add, .rp-madd") || (!el.value && !el._rpTok?.length)) return null;
+  const attrs = ["data-day", "data-pool", "data-sec", "data-addkey", "data-addkind", "data-rmtask"].filter((a) => el.hasAttribute(a));
+  const sel = `.${el.classList[0]}` + attrs.map((a) => `[${a}="${window.CSS.escape(el.getAttribute(a))}"]`).join("");
+  const { value, _rpTok: toks, selectionStart: at } = el;
+  acClose();
+  return () => {
+    const again = root.querySelector(sel);
+    if (!again) return;
+    again.value = value;
+    again._rpTok = toks;
+    again.focus();
+    again.setSelectionRange(at, at);
+    tkRow(again);
+  };
+}
+
 /* While a weeks calendar scrolls: the month plan bar follows the month in view, and on Weeks, so does the title. */
 function trackMonth(root) {
   const sc = root.querySelector(".rp-weeks.rp-scroll");
@@ -863,6 +883,7 @@ function render() {
   const scroll = {};
   root.querySelectorAll("[data-scroll]").forEach((el) => (scroll[el.dataset.scroll] = el.scrollTop));
   const focused = document.activeElement && root.contains(document.activeElement) && document.activeElement.classList.contains("rp-filter");
+  const typing = keepTyping(root);
   let snap;
   try {
     snap = snapshot();
@@ -908,6 +929,7 @@ function render() {
   if (again) again.focus();
   else if (madd) madd.focus();
   else if (!document.activeElement || document.activeElement === document.body) root.focus({ preventScroll: true });
+  if (typing) typing();
   if (focused) {
     const f = root.querySelector(".rp-filter");
     if (f) {

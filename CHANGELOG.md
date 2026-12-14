@@ -3,6 +3,11 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
+- New-task box: a task being typed survives the once-a-minute refresh (its text, pills and cursor stay put); before, the box could empty itself mid-sentence.
+- New-task box: any estimate works, not just the suggested ones (~20m, ~1h25, ~1.5h, or ~20 for minutes): it's offered first in the list, and Enter right after a typed-out one (also due 3d, +next fri) makes it a pill and keeps you in the box instead of adding the task.
+- New-task box: a month, a week and a day picked together are all kept, as plans stack elsewhere.
+- New-task box: due and + understand relative days and weekdays: 3d, 2w, fri (the next one, or today), this fri, next wed (in next week), tomorrow, 12/23, dec 23.
+- New-task box: the #tag and @person hints stay after you pick one, since a task can have several.
 - New-task box: picks become colored pills on a line under your text (a project with its color and icon, a tag or person in their own colors and icons, the estimate, due date and plan), followed by the grey hints you haven't used yet; the "New task" lead goes once you type. Typed-out ones (~45m, due fri, +tomorrow) turn into pills when you type the space after them. Hover a pill for its ×, or Backspace at the start of the box to take off the last one.
 - due offers its dates as soon as you type it, before the space, with nothing chosen, so Enter still just adds the task and any other letter closes the list. Pick a date… says "calendar" beside it, the word that jumps to it.
 
