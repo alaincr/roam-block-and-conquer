@@ -334,7 +334,9 @@ async function onClick(e) {
     case "open":
       return openInSidebar(uid, false);
     case "delete":
-      if (!(await confirmDeleteTask(uid))) return;
+      const how = await confirmDeleteTask(uid);
+      if (how === "keep") return act(() => untaskBlock(uid), "remove to-do");
+      if (how !== "delete") return;
       return act(() => deleteTask(uid), "delete task");
     case "context":
       return showContext(uid);

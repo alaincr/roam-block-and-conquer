@@ -1832,6 +1832,20 @@ async function deleteTask(uid) {
   }
   await deleteBlock(uid);
 }
+/* Keep the block but stop it being a task: its {{[[TODO]]}} comes off, and so do its plans (tracked time stays as a
+   record, like a deleted task's). The block, its text and anything under it stay where they are. */
+async function untaskBlock(uid) {
+  const s = getString(uid) || "";
+  const text = plain(s);
+  const f = taskFootprint(uid);
+  for (const e of f.pools) await deleteBlock(e.uid);
+  for (const e of f.days) {
+    if (e.sessions && e.sessions.length) await updateBlock(e.uid, text);
+    else await deleteBlock(e.uid);
+  }
+  await updateBlock(uid, s.replace(TODO_RE, "").replace(/^\s+/, ""));
+}
+/* Resolves to "delete", "keep" (keep the block, remove the to-do) or false. */
 function confirmDeleteTask(uid) {
   const text = plain(getString(uid) || "");
   const f = taskFootprint(uid);
@@ -1843,8 +1857,11 @@ function confirmDeleteTask(uid) {
   return modal(
     `<div class="rp-narrow"><div class="rp-modal-title">Delete “${esc(text)}”?</div>
      <div>This deletes the block from your graph${bits.length ? `, along with ${esc(bits.join(" and "))}` : ""}.${tracked ? " Tracked time stays on its days as a record." : ""} Undo brings it back.</div>
-     <div class="rp-row"><span style="flex:1"></span><button data-v="">Cancel</button><button class="rp-primary rp-dangerbtn" data-v="yes">Delete</button></div></div>`,
-    (bg, done) => bg.querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => done(b.dataset.v === "yes")))
+     <div class="rp-row"><span style="flex:1"></span><button data-v="">Cancel</button><button data-v="keep" title="Leaves the block and its text where they are; it just stops being a to-do">Keep block, remove to-do</button><button class="rp-primary rp-dangerbtn" data-v="delete">Delete</button></div></div>`,
+    (bg, done) => {
+      bg.querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => done(b.dataset.v || false)));
+      setTimeout(() => bg.querySelector('[data-v="delete"]')?.focus(), 0); // Delete stays the default: Enter picks it
+    }
   );
 }
 
@@ -4676,7 +4693,9 @@ async function onClick(e) {
     case "open":
       return openInSidebar(uid, false);
     case "delete":
-      if (!(await confirmDeleteTask(uid))) return;
+      const how = await confirmDeleteTask(uid);
+      if (how === "keep") return act(() => untaskBlock(uid), "remove to-do");
+      if (how !== "delete") return;
       return act(() => deleteTask(uid), "delete task");
     case "context":
       return showContext(uid);
