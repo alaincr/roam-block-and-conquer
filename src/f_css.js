@@ -566,6 +566,20 @@ const CSS = `
 .rp-tb[class*="rp-c-"] .rp-tbtime{color:var(--tbd)}
 .rp-tb[class*="rp-c-"] .rp-tbname{color:var(--tink)}
 .rp-tb.rp-ghosttb[class*="rp-c-"]{background:transparent;border-color:var(--tbd);opacity:.55}
+/* Template preview: a watercolor wash with a dashed edge, over the week */
+.rp-tplprev{display:none}
+.rp-sched.rp-previewing .rp-tplprev,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-tplprev{display:contents}
+.rp-sched.rp-previewing .rp-scol > .rp-tb,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-scol > .rp-tb{opacity:.35}
+.rp-tbprev:not([class*="rp-c-"]){--tbg:#E9EDFA;--tbd:#2D4CC2;--tink:#1F3690}
+.rp-tbprev{position:absolute;left:5px;right:5px;z-index:3;pointer-events:none;box-sizing:border-box;padding:3px 8px;font-size:12px;line-height:1.25;color:var(--tink);overflow:hidden;
+  border:1.5px dashed var(--tbd);border-radius:12px 8px 13px 9px / 9px 13px 8px 12px;
+  background:radial-gradient(70% 55% at 24% 22%,color-mix(in srgb,var(--tbd) 16%,transparent) 0%,transparent 70%),radial-gradient(60% 50% at 80% 78%,color-mix(in srgb,var(--tbd) 20%,transparent) 0%,transparent 72%),radial-gradient(45% 35% at 62% 30%,color-mix(in srgb,var(--tbd) 9%,transparent) 0%,transparent 75%),color-mix(in srgb,var(--tbg) 70%,transparent)}
+.rp-tbprev .rp-tbtime{color:var(--tink);opacity:.75}
+.rp-tbprev .rp-tbname{font-weight:600}
+.rp-tbprev.rp-short{display:flex;gap:6px;align-items:baseline}
+.rp-uchip.rp-tbprev{position:static;display:inline-block;padding:0 8px;margin:1px 2px}
+.rp-prevnote{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 10px;font-size:12.5px;color:var(--ink-2)}
+.rp-prevnote .rp-pill:first-of-type{margin-left:4px}
 .rp-uchip[class*="rp-c-"]{background:var(--tbg);color:var(--tink)}
 .rp-section[class*="rp-c-"]{box-shadow:inset 4px 0 0 var(--tbd)}
 .rp-dayright .rp-section[class*="rp-c-"]{background:linear-gradient(90deg,var(--tbg),var(--sheet) 55%)}

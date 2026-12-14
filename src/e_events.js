@@ -471,12 +471,14 @@ async function onTemplate(kind) {
       for (let i = 0; i < 7; i++) for (const s of plans[ymd(addDays(ws, i))]?.sections || []) if (!s.entries.length) await deleteBlock(s.uid);
     });
   }
+  if (kind === "unpreview") return ((ui.sched.preview = false), render());
   if (!tpl) return;
   if (kind === "default") {
     extAPI.settings.set("defaultTemplate", setting("defaultTemplate", "") === tpl.name ? "" : tpl.name);
     return render();
   }
   if (kind === "replace" && !(await confirmBox(`Apply "${tpl.name}" to this week? Blocks that hold tasks are kept.`, "Apply"))) return;
+  ui.sched.preview = false;
   return act(() => loadTemplate(tpl, ws, kind === "replace" ? "replace" : "merge"), "apply template");
 }
 
@@ -946,7 +948,7 @@ function showKeys() {
   return modal(
     `<div class="rp-narrow"><div class="rp-modal-title">Shortcuts</div>
      <div class="rp-keys">
-       <span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>
+       ${TEST ? "" : `<span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>`}
        <span>${k("L", "M", "W", "S", "D", "T")}</span><span>Master list, Months, Weeks, Schedule, Days, Today</span>
        <span>${k("N")}</span><span>New task (Master list, Today)</span>
        <span>${k("I")}</span><span>New milestone (Master list)</span>
@@ -1108,6 +1110,7 @@ function onChange(e) {
   }
   if (e.target.matches("[data-tplselect]")) {
     ui.sched.tpl = e.target.value;
+    ui.sched.preview = true; // see it on the week before applying it
     render();
   }
 }
@@ -2003,7 +2006,7 @@ function addStyle() {
   }
 }
 /* Optional link in Roam's left sidebar, under Daily Notes / Graph Overview / All Pages. */
-const SIDEBAR_ID = "rp-sidebar-link";
+const SIDEBAR_ID = TEST ? "rp-sidebar-link-test" : "rp-sidebar-link";
 let sidebarObserver = null;
 function addSidebarLink() {
   const existing = document.getElementById(SIDEBAR_ID);
@@ -2079,7 +2082,7 @@ function onload({ extensionAPI }) {
   setTimeout(loadBTNames, 3000);
   const cmd = (label, callback) => extensionAPI.ui.commandPalette.addCommand({ label, callback });
   // Cmd-Shift-P (Ctrl-Shift-P on Windows) by default; change it in Roam's Hotkeys settings.
-  extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, "default-hotkey": "defmod-shift-p", callback: () => togglePanel() });
+  extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, ...(TEST ? {} : { "default-hotkey": "defmod-shift-p" }), callback: () => togglePanel() });
   cmd(`${APP}: Days of this week`, () => openPanel("days"));
   cmd(`${APP}: Weeks`, () => openPanel("weeks"));
   cmd(`${APP}: Months`, () => openPanel("months"));

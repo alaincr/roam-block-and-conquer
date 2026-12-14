@@ -127,11 +127,15 @@ function labStop(key) {
   if (h.views[ui.view]) ui.view = "day";
 }
 
-const APP = "Block & Conquer";
-const PANEL_ID = "rp-overlay";
-const STYLE_ID = "rp-style";
-const TOPBAR_ID = "rp-topbar-btn";
-const DAY_PLAN = "Day plan";
+/* ================================================================ TEST BUILD
+ * The onboarding branch installs beside the main extension: its own name, element ids and commands, and its own
+ * pages (TEST.ns), so trying things out never touches the real setup. On merging to main, take this switch out. */
+const TEST = { name: "B&C test", ns: "Block & Conquer/New user", dayPlan: "Day plan (B&C test)", added: "Tasks added today (B&C test)" };
+const APP = TEST ? TEST.name : "Block & Conquer";
+const PANEL_ID = TEST ? "rpt-overlay" : "rp-overlay";
+const STYLE_ID = TEST ? "rpt-style" : "rp-style";
+const TOPBAR_ID = TEST ? "rpt-topbar-btn" : "rp-topbar-btn";
+const DAY_PLAN = TEST ? TEST.dayPlan : "Day plan";
 
 const TODO_RE = /^\{\{\[\[TODO\]\]\}\}\s*|^\{\{TODO\}\}\s*/;
 const DONE_RE = /^\{\{\[\[DONE\]\]\}\}\s*|^\{\{DONE\}\}\s*/;
@@ -187,7 +191,7 @@ function setSetting(key, value) {
   settingPending.set(key, value);
   extAPI.settings.set(key, value);
 }
-const prefix = () => "Block & Conquer"; // every graph uses the same page names
+const prefix = () => (TEST ? TEST.ns : "Block & Conquer"); // every graph uses the same page names
 /* Whose plans these are. A solo graph has one plan per day, week and month. In a shared graph an add-on (collaboration)
  * names the person, and their plans carry their tag, e.g. "Day plan #[[Plans/Ana]]"; untagged plans count as yours too. */
 const planTag = () => (ADDONS.planOwner && ADDONS.planOwner()) || "";
@@ -195,7 +199,7 @@ const planTag = () => (ADDONS.planOwner && ADDONS.planOwner()) || "";
 const planUntagged = () => !(ADDONS.planOfOther && ADDONS.planOfOther());
 const dayPlanLabel = () => (planTag() ? `${DAY_PLAN} ${planTag()}` : DAY_PLAN);
 const poolLabel = (key) => `${key.startsWith("m:") ? "Month" : "Week"} plan ${planTag()}`;
-const ADDED_LABEL = "Tasks added today"; // parent for tasks created in the planner, at the end of the daily note
+const ADDED_LABEL = TEST ? TEST.added : "Tasks added today"; // parent for tasks created in the planner, at the end of the daily note
 const projectsTitle = () => `${prefix()}/Projects`;
 const templatesTitle = () => `${prefix()}/Schedule templates`;
 const yearTitle = (y) => `${prefix()}/${y}`;
@@ -1733,6 +1737,7 @@ function ttCategoriesBlock() {
   return childrenOf(page).find((c) => /categor/i.test(c.string) && !isMirror(c.uid)) || null;
 }
 async function syncTimeTracker() {
+  if (TEST) return; // the test build never touches Time Tracker's page
   if (setting("ttMirror", true) === false) return;
   if (ttBusy) return void (ttAgain = true);
   ttBusy = true;
@@ -2046,7 +2051,7 @@ function pickGoal(title, cur, weekOnly, note) {
 }
 
 /* The running timer, floating over Roam's own pages while the planner is closed. */
-const FLOAT_ID = "rp-floattimer";
+const FLOAT_ID = TEST ? "rpt-floattimer" : "rp-floattimer";
 function findRunning() {
   for (const p of Object.values(getDayPlans())) for (const s of p.sections) for (const e of s.entries) if (e.open && e.taskUid) return e;
   return null;
@@ -3329,6 +3334,13 @@ function viewSchedule(snap) {
       ${ADDONS.schedBar.map((f) => f(ws)).join("")}
       <span class="rp-hint">Drag in the grid to add a block. Drag a block to move it, its bottom edge to resize, click to edit.</span>
     </div>`;
+  // A template you pick in the list (or point at Apply/Add for) is drawn over the week in a dashed wash first.
+  const prevTpl = tpls.find((x) => x.name === sel);
+  const preview = !!(ui.sched.preview && prevTpl);
+  const prevNote = preview
+    ? `<div class="rp-prevnote">Previewing <b>${esc(prevTpl.name)}</b> in dashed outline. Nothing changes until you apply it.
+        <button class="rp-pill rp-tiny rp-primary" data-tpl="replace">Apply to week</button><button class="rp-pill rp-tiny" data-tpl="merge">Add to week</button><button class="rp-pill rp-tiny" data-tpl="unpreview">Hide preview</button></div>`
+    : "";
   let heads = "";
   let untimed = "";
   let cols = "";
@@ -3348,8 +3360,18 @@ function viewSchedule(snap) {
     const dueHere = showDue() ? dueByDay(snap)[ymd(d)] : null;
     // Add-ons can draw on a day: things at a time in its column, things with no time in the No time row.
     const extra = ADDONS.schedDay.map((f) => f(d, { startMin, endMin, ppm: PPM }) || {});
+    const prev = prevTpl ? (templateDay(prevTpl, d) || []).map((l) => parseBlock(l)) : [];
+    const prevCol = prev
+      .filter((g) => g.start != null)
+      .map((g) => {
+        const top = Math.max(0, (g.start - startMin) * PPM);
+        const h = Math.max(15, (Math.min(g.end, endMin) - Math.max(g.start, startMin)) * PPM);
+        return `<div class="rp-tbprev ${h < 40 ? "rp-short" : ""} ${colorCls(g.name)}" style="top:${top}px;height:${h}px"><div class="rp-tbtime">${tmRange(g.start, g.end)}</div><div class="rp-tbname">${esc(g.name)}</div></div>`;
+      })
+      .join("");
+    const prevUntimed = prev.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-tbprev ${colorCls(g.name)}">${esc(g.name)}</span>`).join("");
     untimed += `<div class="rp-ucell ${sd}">${extra.map((x) => x.untimed || "").join("")}${dueHere ? dueChips(dueHere, 3) : ""}${secs.filter((s) => s.start == null).map((s) => `<span class="rp-uchip ${colorCls(s.name)}" data-tbedit="${esc(s.uid)}" data-date="${ymd(d)}">${esc(s.name)}${s.entries.length ? ` <b>${s.entries.length}</b>` : ""}</span>`).join("")}
-      ${ghosts.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-ghosttb">${esc(g.name)}</span>`).join("")}</div>`;
+      ${ghosts.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-ghosttb">${esc(g.name)}</span>`).join("")}${prevUntimed ? `<span class="rp-tplprev">${prevUntimed}</span>` : ""}</div>`;
     const block = (s, ghost) => {
       const top = Math.max(0, (s.start - startMin) * PPM);
       const h = Math.max(15, (Math.min(s.end, endMin) - Math.max(s.start, startMin)) * PPM);
@@ -3360,13 +3382,13 @@ function viewSchedule(snap) {
     };
     const now = new Date();
     const nowLine = sameDay(d, t) ? `<div class="rp-nowline" style="top:${(now.getHours() * 60 + now.getMinutes() - startMin) * PPM}px"></div>` : "";
-    cols += `<div class="rp-scol ${sameDay(d, t) ? "rp-istoday" : ""} ${sd}" data-scol="${ymd(d)}">${secs.filter((s) => s.start != null).map((s) => block(s, false)).join("")}${ghosts.filter((g) => g.start != null).map((g) => block(g, true)).join("")}${extra.map((x) => x.col || "").join("")}${nowLine}</div>`;
+    cols += `<div class="rp-scol ${sameDay(d, t) ? "rp-istoday" : ""} ${sd}" data-scol="${ymd(d)}">${secs.filter((s) => s.start != null).map((s) => block(s, false)).join("")}${ghosts.filter((g) => g.start != null).map((g) => block(g, true)).join("")}${extra.map((x) => x.col || "").join("")}${prevCol ? `<div class="rp-tplprev">${prevCol}</div>` : ""}${nowLine}</div>`;
   }
   let hours = "";
   for (let h = dayStartHour(); h < dayEndHour(); h++) hours += `<div class="rp-hour" style="height:${60 * PPM}px"><span>${hourLabel(h)}</span></div>`;
   const starter = starterWeekCard(tpls, def);
   const ghostNote = !def && !starter ? `<div class="rp-schnote">Days with no blocks show your default sections (${esc(setting("defaultSections", "Anytime"))}) in the other views. Make a template the default to use it instead.</div>` : "";
-  return `<div class="rp-single rp-sched">${tbar}${starter}${ghostNote}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
+  return `<div class="rp-single rp-sched ${preview ? "rp-previewing" : ""}">${tbar}${prevNote}${starter}${ghostNote}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
     <div class="rp-sgrid-head" style="${scols}"><div class="rp-sgut"></div>${heads}</div>
     <div class="rp-sgrid-head rp-untimed" style="${scols}"><div class="rp-sgut"><span>No time</span></div>${untimed}</div>
     <div class="rp-scroll rp-sbody" data-scroll="sched"><div class="rp-sgrid" style="height:${height}px;${scols}"><div class="rp-sgut rp-hours">${hours}</div>${cols}</div></div>
@@ -4145,7 +4167,7 @@ function viewWelcome(snap) {
       .join("")}</div>
     <div class="rp-wnotes">
       <div><b>What it writes, and where</b><br>Plans go on year pages like ${p(yearTitle(today().getFullYear()))}. Setup lives on ${p(projectsTitle())} and, if you use them, ${p(`${prefix()}/Tags`)} and ${p(`${prefix()}/People`)}. Your tasks are never moved.</div>
-      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar, or ⌘⇧P (Ctrl+Shift+P on Windows).</div>
+      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar${TEST ? "" : ", or ⌘⇧P (Ctrl+Shift+P on Windows)"}.</div>
     </div>
     <div class="rp-wfoot"><button class="rp-pill rp-wskip" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
   </div></div>`;
@@ -4772,12 +4794,14 @@ async function onTemplate(kind) {
       for (let i = 0; i < 7; i++) for (const s of plans[ymd(addDays(ws, i))]?.sections || []) if (!s.entries.length) await deleteBlock(s.uid);
     });
   }
+  if (kind === "unpreview") return ((ui.sched.preview = false), render());
   if (!tpl) return;
   if (kind === "default") {
     extAPI.settings.set("defaultTemplate", setting("defaultTemplate", "") === tpl.name ? "" : tpl.name);
     return render();
   }
   if (kind === "replace" && !(await confirmBox(`Apply "${tpl.name}" to this week? Blocks that hold tasks are kept.`, "Apply"))) return;
+  ui.sched.preview = false;
   return act(() => loadTemplate(tpl, ws, kind === "replace" ? "replace" : "merge"), "apply template");
 }
 
@@ -5247,7 +5271,7 @@ function showKeys() {
   return modal(
     `<div class="rp-narrow"><div class="rp-modal-title">Shortcuts</div>
      <div class="rp-keys">
-       <span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>
+       ${TEST ? "" : `<span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>`}
        <span>${k("L", "M", "W", "S", "D", "T")}</span><span>Master list, Months, Weeks, Schedule, Days, Today</span>
        <span>${k("N")}</span><span>New task (Master list, Today)</span>
        <span>${k("I")}</span><span>New milestone (Master list)</span>
@@ -5409,6 +5433,7 @@ function onChange(e) {
   }
   if (e.target.matches("[data-tplselect]")) {
     ui.sched.tpl = e.target.value;
+    ui.sched.preview = true; // see it on the week before applying it
     render();
   }
 }
@@ -6304,7 +6329,7 @@ function addStyle() {
   }
 }
 /* Optional link in Roam's left sidebar, under Daily Notes / Graph Overview / All Pages. */
-const SIDEBAR_ID = "rp-sidebar-link";
+const SIDEBAR_ID = TEST ? "rp-sidebar-link-test" : "rp-sidebar-link";
 let sidebarObserver = null;
 function addSidebarLink() {
   const existing = document.getElementById(SIDEBAR_ID);
@@ -6380,7 +6405,7 @@ function onload({ extensionAPI }) {
   setTimeout(loadBTNames, 3000);
   const cmd = (label, callback) => extensionAPI.ui.commandPalette.addCommand({ label, callback });
   // Cmd-Shift-P (Ctrl-Shift-P on Windows) by default; change it in Roam's Hotkeys settings.
-  extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, "default-hotkey": "defmod-shift-p", callback: () => togglePanel() });
+  extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, ...(TEST ? {} : { "default-hotkey": "defmod-shift-p" }), callback: () => togglePanel() });
   cmd(`${APP}: Days of this week`, () => openPanel("days"));
   cmd(`${APP}: Weeks`, () => openPanel("weeks"));
   cmd(`${APP}: Months`, () => openPanel("months"));
@@ -7260,6 +7285,20 @@ const CSS = `
 .rp-tb[class*="rp-c-"] .rp-tbtime{color:var(--tbd)}
 .rp-tb[class*="rp-c-"] .rp-tbname{color:var(--tink)}
 .rp-tb.rp-ghosttb[class*="rp-c-"]{background:transparent;border-color:var(--tbd);opacity:.55}
+/* Template preview: a watercolor wash with a dashed edge, over the week */
+.rp-tplprev{display:none}
+.rp-sched.rp-previewing .rp-tplprev,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-tplprev{display:contents}
+.rp-sched.rp-previewing .rp-scol > .rp-tb,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-scol > .rp-tb{opacity:.35}
+.rp-tbprev:not([class*="rp-c-"]){--tbg:#E9EDFA;--tbd:#2D4CC2;--tink:#1F3690}
+.rp-tbprev{position:absolute;left:5px;right:5px;z-index:3;pointer-events:none;box-sizing:border-box;padding:3px 8px;font-size:12px;line-height:1.25;color:var(--tink);overflow:hidden;
+  border:1.5px dashed var(--tbd);border-radius:12px 8px 13px 9px / 9px 13px 8px 12px;
+  background:radial-gradient(70% 55% at 24% 22%,color-mix(in srgb,var(--tbd) 16%,transparent) 0%,transparent 70%),radial-gradient(60% 50% at 80% 78%,color-mix(in srgb,var(--tbd) 20%,transparent) 0%,transparent 72%),radial-gradient(45% 35% at 62% 30%,color-mix(in srgb,var(--tbd) 9%,transparent) 0%,transparent 75%),color-mix(in srgb,var(--tbg) 70%,transparent)}
+.rp-tbprev .rp-tbtime{color:var(--tink);opacity:.75}
+.rp-tbprev .rp-tbname{font-weight:600}
+.rp-tbprev.rp-short{display:flex;gap:6px;align-items:baseline}
+.rp-uchip.rp-tbprev{position:static;display:inline-block;padding:0 8px;margin:1px 2px}
+.rp-prevnote{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 10px;font-size:12.5px;color:var(--ink-2)}
+.rp-prevnote .rp-pill:first-of-type{margin-left:4px}
 .rp-uchip[class*="rp-c-"]{background:var(--tbg);color:var(--tink)}
 .rp-section[class*="rp-c-"]{box-shadow:inset 4px 0 0 var(--tbd)}
 .rp-dayright .rp-section[class*="rp-c-"]{background:linear-gradient(90deg,var(--tbg),var(--sheet) 55%)}

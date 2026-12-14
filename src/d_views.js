@@ -246,6 +246,13 @@ function viewSchedule(snap) {
       ${ADDONS.schedBar.map((f) => f(ws)).join("")}
       <span class="rp-hint">Drag in the grid to add a block. Drag a block to move it, its bottom edge to resize, click to edit.</span>
     </div>`;
+  // A template you pick in the list (or point at Apply/Add for) is drawn over the week in a dashed wash first.
+  const prevTpl = tpls.find((x) => x.name === sel);
+  const preview = !!(ui.sched.preview && prevTpl);
+  const prevNote = preview
+    ? `<div class="rp-prevnote">Previewing <b>${esc(prevTpl.name)}</b> in dashed outline. Nothing changes until you apply it.
+        <button class="rp-pill rp-tiny rp-primary" data-tpl="replace">Apply to week</button><button class="rp-pill rp-tiny" data-tpl="merge">Add to week</button><button class="rp-pill rp-tiny" data-tpl="unpreview">Hide preview</button></div>`
+    : "";
   let heads = "";
   let untimed = "";
   let cols = "";
@@ -265,8 +272,18 @@ function viewSchedule(snap) {
     const dueHere = showDue() ? dueByDay(snap)[ymd(d)] : null;
     // Add-ons can draw on a day: things at a time in its column, things with no time in the No time row.
     const extra = ADDONS.schedDay.map((f) => f(d, { startMin, endMin, ppm: PPM }) || {});
+    const prev = prevTpl ? (templateDay(prevTpl, d) || []).map((l) => parseBlock(l)) : [];
+    const prevCol = prev
+      .filter((g) => g.start != null)
+      .map((g) => {
+        const top = Math.max(0, (g.start - startMin) * PPM);
+        const h = Math.max(15, (Math.min(g.end, endMin) - Math.max(g.start, startMin)) * PPM);
+        return `<div class="rp-tbprev ${h < 40 ? "rp-short" : ""} ${colorCls(g.name)}" style="top:${top}px;height:${h}px"><div class="rp-tbtime">${tmRange(g.start, g.end)}</div><div class="rp-tbname">${esc(g.name)}</div></div>`;
+      })
+      .join("");
+    const prevUntimed = prev.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-tbprev ${colorCls(g.name)}">${esc(g.name)}</span>`).join("");
     untimed += `<div class="rp-ucell ${sd}">${extra.map((x) => x.untimed || "").join("")}${dueHere ? dueChips(dueHere, 3) : ""}${secs.filter((s) => s.start == null).map((s) => `<span class="rp-uchip ${colorCls(s.name)}" data-tbedit="${esc(s.uid)}" data-date="${ymd(d)}">${esc(s.name)}${s.entries.length ? ` <b>${s.entries.length}</b>` : ""}</span>`).join("")}
-      ${ghosts.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-ghosttb">${esc(g.name)}</span>`).join("")}</div>`;
+      ${ghosts.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-ghosttb">${esc(g.name)}</span>`).join("")}${prevUntimed ? `<span class="rp-tplprev">${prevUntimed}</span>` : ""}</div>`;
     const block = (s, ghost) => {
       const top = Math.max(0, (s.start - startMin) * PPM);
       const h = Math.max(15, (Math.min(s.end, endMin) - Math.max(s.start, startMin)) * PPM);
@@ -277,13 +294,13 @@ function viewSchedule(snap) {
     };
     const now = new Date();
     const nowLine = sameDay(d, t) ? `<div class="rp-nowline" style="top:${(now.getHours() * 60 + now.getMinutes() - startMin) * PPM}px"></div>` : "";
-    cols += `<div class="rp-scol ${sameDay(d, t) ? "rp-istoday" : ""} ${sd}" data-scol="${ymd(d)}">${secs.filter((s) => s.start != null).map((s) => block(s, false)).join("")}${ghosts.filter((g) => g.start != null).map((g) => block(g, true)).join("")}${extra.map((x) => x.col || "").join("")}${nowLine}</div>`;
+    cols += `<div class="rp-scol ${sameDay(d, t) ? "rp-istoday" : ""} ${sd}" data-scol="${ymd(d)}">${secs.filter((s) => s.start != null).map((s) => block(s, false)).join("")}${ghosts.filter((g) => g.start != null).map((g) => block(g, true)).join("")}${extra.map((x) => x.col || "").join("")}${prevCol ? `<div class="rp-tplprev">${prevCol}</div>` : ""}${nowLine}</div>`;
   }
   let hours = "";
   for (let h = dayStartHour(); h < dayEndHour(); h++) hours += `<div class="rp-hour" style="height:${60 * PPM}px"><span>${hourLabel(h)}</span></div>`;
   const starter = starterWeekCard(tpls, def);
   const ghostNote = !def && !starter ? `<div class="rp-schnote">Days with no blocks show your default sections (${esc(setting("defaultSections", "Anytime"))}) in the other views. Make a template the default to use it instead.</div>` : "";
-  return `<div class="rp-single rp-sched">${tbar}${starter}${ghostNote}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
+  return `<div class="rp-single rp-sched ${preview ? "rp-previewing" : ""}">${tbar}${prevNote}${starter}${ghostNote}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
     <div class="rp-sgrid-head" style="${scols}"><div class="rp-sgut"></div>${heads}</div>
     <div class="rp-sgrid-head rp-untimed" style="${scols}"><div class="rp-sgut"><span>No time</span></div>${untimed}</div>
     <div class="rp-scroll rp-sbody" data-scroll="sched"><div class="rp-sgrid" style="height:${height}px;${scols}"><div class="rp-sgut rp-hours">${hours}</div>${cols}</div></div>
@@ -1062,7 +1079,7 @@ function viewWelcome(snap) {
       .join("")}</div>
     <div class="rp-wnotes">
       <div><b>What it writes, and where</b><br>Plans go on year pages like ${p(yearTitle(today().getFullYear()))}. Setup lives on ${p(projectsTitle())} and, if you use them, ${p(`${prefix()}/Tags`)} and ${p(`${prefix()}/People`)}. Your tasks are never moved.</div>
-      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar, or ⌘⇧P (Ctrl+Shift+P on Windows).</div>
+      <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar${TEST ? "" : ", or ⌘⇧P (Ctrl+Shift+P on Windows)"}.</div>
     </div>
     <div class="rp-wfoot"><button class="rp-pill rp-wskip" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
   </div></div>`;

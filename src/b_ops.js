@@ -862,6 +862,7 @@ function ttCategoriesBlock() {
   return childrenOf(page).find((c) => /categor/i.test(c.string) && !isMirror(c.uid)) || null;
 }
 async function syncTimeTracker() {
+  if (TEST) return; // the test build never touches Time Tracker's page
   if (setting("ttMirror", true) === false) return;
   if (ttBusy) return void (ttAgain = true);
   ttBusy = true;
@@ -1175,7 +1176,7 @@ function pickGoal(title, cur, weekOnly, note) {
 }
 
 /* The running timer, floating over Roam's own pages while the planner is closed. */
-const FLOAT_ID = "rp-floattimer";
+const FLOAT_ID = TEST ? "rpt-floattimer" : "rp-floattimer";
 function findRunning() {
   for (const p of Object.values(getDayPlans())) for (const s of p.sections) for (const e of s.entries) if (e.open && e.taskUid) return e;
   return null;

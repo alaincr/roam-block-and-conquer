@@ -127,11 +127,15 @@ function labStop(key) {
   if (h.views[ui.view]) ui.view = "day";
 }
 
-const APP = "Block & Conquer";
-const PANEL_ID = "rp-overlay";
-const STYLE_ID = "rp-style";
-const TOPBAR_ID = "rp-topbar-btn";
-const DAY_PLAN = "Day plan";
+/* ================================================================ TEST BUILD
+ * The onboarding branch installs beside the main extension: its own name, element ids and commands, and its own
+ * pages (TEST.ns), so trying things out never touches the real setup. On merging to main, take this switch out. */
+const TEST = { name: "B&C test", ns: "Block & Conquer/New user", dayPlan: "Day plan (B&C test)", added: "Tasks added today (B&C test)" };
+const APP = TEST ? TEST.name : "Block & Conquer";
+const PANEL_ID = TEST ? "rpt-overlay" : "rp-overlay";
+const STYLE_ID = TEST ? "rpt-style" : "rp-style";
+const TOPBAR_ID = TEST ? "rpt-topbar-btn" : "rp-topbar-btn";
+const DAY_PLAN = TEST ? TEST.dayPlan : "Day plan";
 
 const TODO_RE = /^\{\{\[\[TODO\]\]\}\}\s*|^\{\{TODO\}\}\s*/;
 const DONE_RE = /^\{\{\[\[DONE\]\]\}\}\s*|^\{\{DONE\}\}\s*/;
@@ -187,7 +191,7 @@ function setSetting(key, value) {
   settingPending.set(key, value);
   extAPI.settings.set(key, value);
 }
-const prefix = () => "Block & Conquer"; // every graph uses the same page names
+const prefix = () => (TEST ? TEST.ns : "Block & Conquer"); // every graph uses the same page names
 /* Whose plans these are. A solo graph has one plan per day, week and month. In a shared graph an add-on (collaboration)
  * names the person, and their plans carry their tag, e.g. "Day plan #[[Plans/Ana]]"; untagged plans count as yours too. */
 const planTag = () => (ADDONS.planOwner && ADDONS.planOwner()) || "";
@@ -195,7 +199,7 @@ const planTag = () => (ADDONS.planOwner && ADDONS.planOwner()) || "";
 const planUntagged = () => !(ADDONS.planOfOther && ADDONS.planOfOther());
 const dayPlanLabel = () => (planTag() ? `${DAY_PLAN} ${planTag()}` : DAY_PLAN);
 const poolLabel = (key) => `${key.startsWith("m:") ? "Month" : "Week"} plan ${planTag()}`;
-const ADDED_LABEL = "Tasks added today"; // parent for tasks created in the planner, at the end of the daily note
+const ADDED_LABEL = TEST ? TEST.added : "Tasks added today"; // parent for tasks created in the planner, at the end of the daily note
 const projectsTitle = () => `${prefix()}/Projects`;
 const templatesTitle = () => `${prefix()}/Schedule templates`;
 const yearTitle = (y) => `${prefix()}/${y}`;
