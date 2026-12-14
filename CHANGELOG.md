@@ -3,6 +3,8 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
+- New-task box: picks become colored pills on a line under your text (a project with its color and icon, a tag or person in their own colors and icons, the estimate, due date and plan), followed by the grey hints you haven't used yet; the "New task" lead goes once you type. Typed-out ones (~45m, due fri, +tomorrow) turn into pills when you type the space after them. Hover a pill for its ×, or Backspace at the start of the box to take off the last one.
+- due offers its dates as soon as you type it, before the space, with nothing chosen, so Enter still just adds the task and any other letter closes the list. Pick a date… says "calendar" beside it, the word that jumps to it.
 - Header: buttons never squeeze or overlap. When the row runs out of room, labels give way in steps (words beside icons, then longer names, then spacing), and only a narrow window gets a second row; Getting started sits up by the title.
 - Welcome: the Skip button keeps its size beside the note.
 - Getting started: after skipping the welcome, a Getting started pill in the header (while steps are left) or Settings › Show the welcome brings it back.

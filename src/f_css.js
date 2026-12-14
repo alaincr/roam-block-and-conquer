@@ -111,6 +111,19 @@ const CSS = `
 .rp-ac .rp-accal{padding:2px 4px;border:none;background:none;box-shadow:none;margin:0 auto}
 .rp-accal .rp-pcrow button.rp-accur{background:var(--ink);color:var(--paper)}
 .rp-pcrow.rp-pcnowk{grid-template-columns:repeat(7,26px)}
+.rp-tkrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:2px 8px 6px;font-size:12px;line-height:20px;min-height:20px}
+.rp-tk{display:inline-flex;align-items:center}
+.rp-tk .rp-tagchip{margin-left:0;cursor:default}
+.rp-tkpill{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;line-height:18px;padding:0 7px;border-radius:999px;background:var(--tbg);color:var(--tink);white-space:nowrap}
+.rp-tkpill .rp-ico{width:12px;height:12px}
+.rp-tkdim{opacity:.7;font-weight:400}
+.rp-tkdue{background:#FBEAE4;color:#9A2E1B}
+.rp-tkperson{background:var(--chip-hover);color:var(--ink);padding-left:2px}
+.rp-tkperson .rp-av{flex:none}
+.rp-tkx{border:none;background:none;color:var(--ink-3);font-size:13px;line-height:1;padding:0 2px;margin-left:1px;cursor:pointer;opacity:0;transition:opacity .1s}
+.rp-tk:hover .rp-tkx{opacity:1}
+.rp-addday + .rp-tkrow{margin:-8px 14px 14px}
+.rp-tkhint{color:var(--ink-3);letter-spacing:.01em;word-spacing:3px}
 .rp-tagchip{display:inline-flex;align-items:center;gap:3px;font:inherit;font-size:11.5px;font-weight:500;line-height:18px;padding:0 7px;margin-left:5px;border:none;border-radius:999px;background:var(--tbg);color:var(--tink);vertical-align:1px;cursor:pointer;white-space:nowrap}
 .rp-tagchip:hover{box-shadow:inset 0 0 0 1px var(--tbd)}
 .rp-tagico{font-size:11px;line-height:1}

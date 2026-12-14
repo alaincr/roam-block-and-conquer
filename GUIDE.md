@@ -36,7 +36,7 @@ Start in the **Master list**. It's every open `{{[[TODO]]}}` in your graph, in c
 - `due ` a deadline: today, the days ahead, next week, end of month, or Pick a date.
 - `+` a plan, in the Master list and Today: today, tomorrow, this or next week, this or next month, or Pick a date (type `+cal` to jump there). In its calendar, arrows move, Enter plans the day, W the week and M the month; pointing at a week number highlights the week. In Today, a + plan replaces planning it for today.
 
-You can also type them out: `~45m`, `due fri`, `due 12/23`, `+tomorrow`, `+next-week`.
+What you pick shows as colored pills under your text, with the hints you haven't used yet; hover a pill for its × to take it off. You can also type them out (`~45m`, `due fri`, `due 12/23`, `+tomorrow`, `+next-week`): they turn into pills when you type the space after them.
 
 ## Plan your month
 

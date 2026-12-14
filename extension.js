@@ -5323,6 +5323,7 @@ async function onKeydown(e) {
     const text = tk.text;
     if (!text) return;
     input.value = "";
+    tkRow(input);
     return act(async () => {
       // New tasks are written on today's daily note, then planned where you typed them.
       const t = today();
@@ -5690,7 +5691,7 @@ function dueItems() {
   out.push({ label: `Next ${WEEKDAYS[nextWeek.getDay()]}`, note: acMd(nextWeek), date: nextWeek });
   const eom = new Date(t.getFullYear(), t.getMonth() + 1, 0);
   if (!sameDay(eom, t)) out.push({ label: "End of month", note: acMd(eom), date: eom });
-  out.push({ sep: true }, { label: "Pick a date…", keys: "pick date calendar", cal: true });
+  out.push({ sep: true }, { label: "Pick a date…", note: "calendar", keys: "pick date calendar", cal: true });
   return out.map((x) => (x.date ? { ...x, text: `due ${acMd(x.date)}`, pick: { kind: "due", value: x.date } } : x));
 }
 function planItems() {
@@ -5708,7 +5709,7 @@ function planItems() {
     P("This month", MONTHS[t.getMonth()], "month", monthStart(t)),
     P("Next month", MONTHS[monthStart(t, 1).getMonth()], "month", monthStart(t, 1)),
     { sep: true },
-    { label: "Pick a date…", keys: "pick date calendar day week month", cal: true },
+    { label: "Pick a date…", note: "calendar", keys: "pick date calendar day week month", cal: true },
   ];
 }
 function estItems() {
@@ -5722,7 +5723,8 @@ function acMatch(el) {
   const at = (m) => before.length - m[0].length + m[1].length;
   let m;
   if (isNewTaskField(el)) {
-    if ((m = before.match(/(^|\s)due ([^\s]*)$/i))) return { kind: "due", q: m[2], start: at(m), head: "<b>due</b> When it's due" };
+    // "due" offers dates as soon as it's typed, with nothing chosen, so Enter still adds the task; any other letter closes it.
+    if ((m = before.match(/(^|\s)due(?: ([^\s]*))?$/i))) return { kind: "due", q: m[2] || "", soft: m[2] == null, start: at(m), head: "<b>due</b> When it's due" };
     if (planAllowed(el) && (m = before.match(/(^|\s)\+([^\s]*)$/))) return { kind: "plan", q: m[2], start: at(m), head: "<b>+</b> Plan it for a day, week or month" };
     if ((m = before.match(/(^|\s)~([^\s]*)$/))) return { kind: "est", q: m[2], start: at(m), head: "<b>~</b> How long it takes" };
     if (organize(snapshot()).tree && (m = before.match(/(^|\s)\/([^\s/]*)$/))) return { kind: "proj", q: m[2], start: at(m), head: "<b>/</b> Put it in a project or milestone" };
@@ -5847,6 +5849,10 @@ function acDraw() {
 function acInput(e) {
   const el = e.target;
   if (!el.matches || !el.matches(AC_FIELDS)) return;
+  if (isNewTaskField(el)) {
+    typedToken(el);
+    tkRow(el);
+  }
   const mt = acMatch(el);
   if (!mt) return acClose();
   const cascade = mt.kind === "proj" && !mt.q;
@@ -5855,20 +5861,84 @@ function acInput(e) {
   if (!ac || ac.el !== el) acOpenBox(el);
   Object.assign(ac, { kind: mt.kind, src: mt.src, trigger: mt.trigger, start: mt.start, head: mt.head || "", list, mode: cascade ? "cascade" : "list" });
   if (cascade) Object.assign(ac, { sel: [0], focus: 0 });
-  else ac.sel = list.findIndex((x) => !x.sep);
+  else ac.sel = mt.soft ? -1 : list.findIndex((x) => !x.sep);
   acDraw();
 }
-/* Put a token in place of what was typed after the trigger; remember what it meant. */
-function acWrite(text, pick) {
+/* In a new task's box a pick becomes a pill under the text (what was typed for it goes); elsewhere (editing a task's
+ * text) it's written into the text. */
+function acWrite(text, tok) {
   const el = ac.el;
   const end = el.selectionStart;
-  el.value = el.value.slice(0, ac.start) + `${text} ` + el.value.slice(end);
-  const at = ac.start + text.length + 1;
-  el.setSelectionRange(at, at);
-  if (pick) (el._rpPicks = el._rpPicks || []).push({ text, ...pick });
+  if (tok && isNewTaskField(el)) {
+    cutText(el, ac.start, end);
+    addTok(el, tok);
+  } else {
+    el.value = el.value.slice(0, ac.start) + `${text} ` + el.value.slice(end);
+    const at = ac.start + text.length + 1;
+    el.setSelectionRange(at, at);
+  }
   acClose();
   el.focus();
   el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function cutText(el, a, b) {
+  let pre = el.value.slice(0, a);
+  let post = el.value.slice(b);
+  if (/\s$/.test(pre) || !pre) post = post.replace(/^\s+/, "");
+  el.value = pre + post;
+  el.setSelectionRange(pre.length, pre.length);
+}
+/* Pills: what's been picked for a new task, each in its own color (a tag's or a person's own, a project's color and icon). */
+const SINGLE_TOK = ["node", "est", "due", "plan"];
+function addTok(el, tok) {
+  const list = (el._rpTok = (el._rpTok || []).filter((t) => !(SINGLE_TOK.includes(tok.kind) && t.kind === tok.kind) && !(tok.insert && t.insert === tok.insert)));
+  list.push(tok);
+  tkRow(el);
+}
+function tokHtml(t) {
+  if (t.kind === "tag") return t.html;
+  if (t.kind === "person") return `<span class="rp-tkpill rp-tkperson">${t.html}</span>`;
+  if (t.kind === "node") {
+    const n = organize(snapshot()).tree?.nodes[t.value];
+    if (!n) return "";
+    const c = nodeColor(n);
+    return `<span class="rp-tkpill rp-c-${c || "slate"}">${nodeIco(n)}${n.parent ? `<span class="rp-tkdim">${esc(n.parent.label)} ›</span> ` : ""}${esc(n.label)}</span>`;
+  }
+  if (t.kind === "est") return `<span class="rp-tkpill rp-c-slate">~${esc(estText(t.value))}</span>`;
+  if (t.kind === "due") return `<span class="rp-tkpill rp-tkdue">Due ${esc(shortDate(t.value))}</span>`;
+  if (t.kind === "plan") {
+    const { level, date } = t.value;
+    const label = level === "day" ? shortDate(date) : level === "week" ? `Week ${weekNum(date)} · ${acMd(date)}–${acMd(addDays(date, 6))}` : `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+    return `<span class="rp-tkpill rp-c-blue">▸ ${esc(label)}</span>`;
+  }
+  return "";
+}
+const HINT_KIND = { "/": "node", "#": "tag", "@": "person", "~": "est", d: "due", "+": "plan" };
+/* The line under a new task's box once you type: its pills, then the hints not used yet (from its placeholder). */
+function tkRow(el) {
+  let row = el.nextElementSibling && el.nextElementSibling.classList.contains("rp-tkrow") ? el.nextElementSibling : null;
+  const toks = el._rpTok || [];
+  if (!el.value.trim() && !toks.length) return row && row.remove();
+  if (!row) {
+    row = document.createElement("div");
+    row.className = "rp-tkrow";
+    row.addEventListener("mousedown", (ev) => {
+      ev.preventDefault();
+      const x = ev.target.closest("[data-tkx]");
+      if (!x) return;
+      el._rpTok.splice(+x.dataset.tkx, 1);
+      tkRow(el);
+      el.focus();
+    });
+    el.after(row);
+  }
+  const used = new Set(toks.map((t) => t.kind));
+  const hints = ((el.getAttribute("placeholder") || "").match(/\(([^)]*)\)\s*$/) || ["", ""])[1]
+    .split(" ")
+    .filter((h) => h && !used.has(HINT_KIND[h[0]]));
+  row.innerHTML =
+    toks.map((t, i) => `<span class="rp-tk">${tokHtml(t)}<button type="button" class="rp-tkx" data-tkx="${i}" title="Remove" aria-label="Remove">×</button></span>`).join("") +
+    (hints.length ? `<span class="rp-tkhint">${hints.map(esc).join(" ")}</span>` : "");
 }
 function acPick(i, col = null) {
   if (!ac) return;
@@ -5884,6 +5954,8 @@ function acPick(i, col = null) {
   if (x.cal) return acCalOpen();
   if (x.node) return acWrite(`/${x.label}`, { kind: "node", value: x.node.uid });
   if (x.pick) return acWrite(x.text, x.pick);
+  if (ac.kind === "est") return acWrite(x.insert, { kind: "est", value: parseEstimate(x.insert) });
+  if (ac.kind === "tag") return acWrite(x.insert, ac.trigger === "#" ? { kind: "tag", insert: x.insert, html: x.chip || esc(x.insert) } : { kind: "person", insert: x.insert, html: x.pill || esc(x.insert) });
   acWrite(x.insert);
 }
 /* Pick a date…: a small calendar in the same box, worked with the keyboard or the mouse. */
@@ -5931,6 +6003,14 @@ function acCalPick(v) {
   acWrite(`+${text}`, { kind: "plan", value: { level, date } });
 }
 function acKey(e) {
+  const f = e.target;
+  if (e.key === "Backspace" && f.matches?.(AC_FIELDS) && isNewTaskField(f) && f.selectionStart === 0 && f.selectionEnd === 0 && f._rpTok?.length) {
+    // Backspace at the very start takes off the last pill.
+    e.preventDefault();
+    f._rpTok.pop();
+    tkRow(f);
+    return;
+  }
   if (!ac || e.target !== ac.el) return;
   const k = e.key;
   if (ac.mode === "cal") {
@@ -5966,8 +6046,9 @@ function acKey(e) {
     if (ac) acDraw();
     return;
   }
+  if (ac.sel < 0 && (k === "Enter" || k === "Tab")) return acClose(); // nothing chosen: the key does its usual job
   const step = (d) => {
-    let i = ac.sel;
+    let i = ac.sel < 0 ? (d > 0 ? -1 : 0) : ac.sel;
     do i = (i + d + ac.list.length) % ac.list.length;
     while (ac.list[i].sep);
     ac.sel = i;
@@ -5999,34 +6080,56 @@ function parseWhen(w) {
   }
   return null;
 }
+const WHEN_WORD = "today|tomorrow|mon\\w*|tue\\w*|wed\\w*|thu\\w*|fri\\w*|sat\\w*|sun\\w*|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?";
+const PLAN_WORD = `${WHEN_WORD}|this-?week|next-?week|this-?month|next-?month|week|month`;
+function planWord(w) {
+  const t = today();
+  const s = w.toLowerCase().replace("-", "");
+  const lv = { week: ["week", weekStartOf(t)], thisweek: ["week", weekStartOf(t)], nextweek: ["week", addDays(weekStartOf(t), 7)], month: ["month", monthStart(t)], thismonth: ["month", monthStart(t)], nextmonth: ["month", monthStart(t, 1)] }[s];
+  if (lv) return { level: lv[0], date: lv[1] };
+  const d = parseWhen(w);
+  return d ? { level: "day", date: d } : null;
+}
+/* Typed out in full and followed by a space (~45m, due fri, +tomorrow), a token turns into its pill too. */
+function typedToken(el) {
+  if (!isNewTaskField(el)) return false;
+  const before = el.value.slice(0, el.selectionStart);
+  let m = before.match(/(^|\s)(~\d+(?:[.,]\d+)?h(?:\d+m?)?|~\d+m) $/i);
+  let tok = m && parseEstimate(m[2]) ? { kind: "est", value: parseEstimate(m[2]) } : null;
+  if (!tok && (m = before.match(new RegExp(`(^|\\s)due (${WHEN_WORD}) $`, "i")))) tok = parseWhen(m[2]) && { kind: "due", value: parseWhen(m[2]) };
+  if (!tok && planAllowed(el) && (m = before.match(new RegExp(`(^|\\s)\\+(${PLAN_WORD}) $`, "i")))) tok = planWord(m[2]) && { kind: "plan", value: planWord(m[2]) };
+  if (!tok) return false;
+  cutText(el, before.length - m[0].length + m[1].length, before.length);
+  addTok(el, tok);
+  return true;
+}
+/* On Enter: the pills (and any tokens still typed out) say what to set; tags, people and estimates go back into the text. */
 function takeTokens(el, text) {
   const out = {};
-  for (const p of el._rpPicks || []) {
-    const i = text.indexOf(p.text);
-    if (i < 0) continue;
-    text = text.slice(0, i) + text.slice(i + p.text.length);
-    out[p.kind] = p.value;
+  const inserts = [];
+  for (const t of el._rpTok || []) {
+    if (t.kind === "tag" || t.kind === "person") inserts.push(t.insert);
+    else if (t.kind === "est") inserts.push(`~${estText(t.value)}`);
+    else out[t.kind] = t.value;
   }
-  el._rpPicks = [];
-  const WORD = "today|tomorrow|mon\\w*|tue\\w*|wed\\w*|thu\\w*|fri\\w*|sat\\w*|sun\\w*|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?";
-  text = text.replace(new RegExp(`(^|\\s)due (${WORD})(?=\\s|$)`, "i"), (m0, sp, w) => {
+  el._rpTok = [];
+  text = text.replace(new RegExp(`(^|\\s)due (${WHEN_WORD})(?=\\s|$)`, "i"), (m0, sp, w) => {
     const d = parseWhen(w);
     if (!d || out.due) return m0;
     out.due = d;
     return sp;
   });
   if (planAllowed(el))
-    text = text.replace(new RegExp(`(^|\\s)\\+(${WORD}|this-?week|next-?week|this-?month|next-?month|week|month)(?=\\s|$)`, "i"), (m0, sp, w) => {
-      if (out.plan) return m0;
-      const t = today();
-      const s = w.toLowerCase().replace("-", "");
-      const lv = { week: ["week", weekStartOf(t)], thisweek: ["week", weekStartOf(t)], nextweek: ["week", addDays(weekStartOf(t), 7)], month: ["month", monthStart(t)], thismonth: ["month", monthStart(t)], nextmonth: ["month", monthStart(t, 1)] }[s];
-      const d = lv ? null : parseWhen(w);
-      if (!lv && !d) return m0;
-      out.plan = lv ? { level: lv[0], date: lv[1] } : { level: "day", date: d };
+    text = text.replace(new RegExp(`(^|\\s)\\+(${PLAN_WORD})(?=\\s|$)`, "i"), (m0, sp, w) => {
+      const p = !out.plan && planWord(w);
+      if (!p) return m0;
+      out.plan = p;
       return sp;
     });
-  return { text: text.replace(/\s{2,}/g, " ").trim(), ...out };
+  text = text.replace(/\s{2,}/g, " ").trim();
+  if (text && inserts.length) text = `${text} ${inserts.join(" ")}`;
+  tkRow(el);
+  return { text, ...out };
 }
 /* Apply what the tokens set to a task just written. Returns whether it planned the task. */
 async function applyTokens(uid, tk) {
@@ -6610,6 +6713,19 @@ const CSS = `
 .rp-ac .rp-accal{padding:2px 4px;border:none;background:none;box-shadow:none;margin:0 auto}
 .rp-accal .rp-pcrow button.rp-accur{background:var(--ink);color:var(--paper)}
 .rp-pcrow.rp-pcnowk{grid-template-columns:repeat(7,26px)}
+.rp-tkrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:2px 8px 6px;font-size:12px;line-height:20px;min-height:20px}
+.rp-tk{display:inline-flex;align-items:center}
+.rp-tk .rp-tagchip{margin-left:0;cursor:default}
+.rp-tkpill{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;line-height:18px;padding:0 7px;border-radius:999px;background:var(--tbg);color:var(--tink);white-space:nowrap}
+.rp-tkpill .rp-ico{width:12px;height:12px}
+.rp-tkdim{opacity:.7;font-weight:400}
+.rp-tkdue{background:#FBEAE4;color:#9A2E1B}
+.rp-tkperson{background:var(--chip-hover);color:var(--ink);padding-left:2px}
+.rp-tkperson .rp-av{flex:none}
+.rp-tkx{border:none;background:none;color:var(--ink-3);font-size:13px;line-height:1;padding:0 2px;margin-left:1px;cursor:pointer;opacity:0;transition:opacity .1s}
+.rp-tk:hover .rp-tkx{opacity:1}
+.rp-addday + .rp-tkrow{margin:-8px 14px 14px}
+.rp-tkhint{color:var(--ink-3);letter-spacing:.01em;word-spacing:3px}
 .rp-tagchip{display:inline-flex;align-items:center;gap:3px;font:inherit;font-size:11.5px;font-weight:500;line-height:18px;padding:0 7px;margin-left:5px;border:none;border-radius:999px;background:var(--tbg);color:var(--tink);vertical-align:1px;cursor:pointer;white-space:nowrap}
 .rp-tagchip:hover{box-shadow:inset 0 0 0 1px var(--tbd)}
 .rp-tagico{font-size:11px;line-height:1}
@@ -7881,7 +7997,7 @@ CO_LAB.toolbar.push(coToolbar);
 
 /* @ in task text offers people from the roster, written in your people format. */
 CO_LAB.mentions.push(() =>
-  coOn() ? { trigger: "@", items: () => coPeople().filter((p) => !p.former).map((p) => ({ label: p.name, note: coIsMe(p.name) ? "you" : "", insert: coWrite(p.name) })) } : null
+  coOn() ? { trigger: "@", items: () => coPeople().filter((p) => !p.former).map((p) => ({ label: p.name, note: coIsMe(p.name) ? "you" : "", insert: coWrite(p.name), pill: `${coAv(p.name, 16)}${esc(p.name)}` })) } : null
 );
 /* People tagged on a task show as icons beside it, not in its text. */
 CO_LAB.strip.push((t) => {
