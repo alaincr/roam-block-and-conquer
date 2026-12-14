@@ -1,4 +1,4 @@
-const FONT_HREF = "https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;600;700;800&family=Instrument+Sans:wght@400;500;600&display=swap";
+// The fonts' @font-face rules (FONT_CSS) are added by build.sh from fonts/, so nothing loads from outside.
 
 const CSS = `
 #${PANEL_ID}, .rp-modal-bg, #${FLOAT_ID}, .rp-ac{

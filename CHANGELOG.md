@@ -2,6 +2,9 @@
 
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
+## Unreleased
+- Fonts come with the extension: Big Shoulders Display and Instrument Sans (SIL Open Font License, in `fonts/`) are built into extension.js, so Block & Conquer no longer loads anything from Google Fonts, and looks the same offline.
+
 ## v0.7.15 (Dec 14, 2026), current
 Fixes from a code review. To go back to before them, use v0.7.14.
 - Year's end: in the first days of January, while the week still started in December, tasks planned for this week show as planned, can be unplanned, and moving them to another week no longer leaves a copy behind.

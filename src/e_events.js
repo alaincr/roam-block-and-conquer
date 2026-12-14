@@ -2055,11 +2055,10 @@ function addStyle() {
     document.head.appendChild(s);
   }
   if (!document.getElementById(STYLE_ID + "-font")) {
-    const l = document.createElement("link");
-    l.id = STYLE_ID + "-font";
-    l.rel = "stylesheet";
-    l.href = FONT_HREF;
-    document.head.appendChild(l);
+    const f = document.createElement("style");
+    f.id = STYLE_ID + "-font";
+    f.textContent = FONT_CSS; // the fonts themselves, bundled by build.sh
+    document.head.appendChild(f);
   }
 }
 /* Optional link in Roam's left sidebar, under Daily Notes / Graph Overview / All Pages. */
