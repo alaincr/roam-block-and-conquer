@@ -568,18 +568,37 @@ const CSS = `
 .rp-tb.rp-ghosttb[class*="rp-c-"]{background:transparent;border-color:var(--tbd);opacity:.55}
 /* Template preview: a watercolor wash with a dashed edge, over the week */
 .rp-tplprev{display:none}
-.rp-sched.rp-previewing .rp-tplprev,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-tplprev{display:contents}
-.rp-sched.rp-previewing .rp-scol > .rp-tb,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-scol > .rp-tb{opacity:.35}
+.rp-tplprev.rp-on,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-tplprev.rp-tplsel{display:contents}
+/* Previewing: this week's blocks fade back. Pointing at Apply hides the ones it would replace (blocks holding tasks
+   stay); pointing at Add keeps them all. */
+.rp-sched.rp-previewing .rp-scol > .rp-tb{opacity:.4}
+.rp-sched:has([data-tpl="replace"]:hover) .rp-scol > .rp-tb:not(.rp-tbfull){opacity:0}
+.rp-sched:has([data-tpl="replace"]:hover) .rp-scol > .rp-tb.rp-tbfull{opacity:.4}
+.rp-sched:has([data-tpl="merge"]:hover) .rp-scol > .rp-tb{opacity:1}
 .rp-tbprev:not([class*="rp-c-"]){--tbg:#E9EDFA;--tbd:#2D4CC2;--tink:#1F3690}
 .rp-tbprev{position:absolute;left:5px;right:5px;z-index:3;pointer-events:none;box-sizing:border-box;padding:3px 8px;font-size:12px;line-height:1.25;color:var(--tink);overflow:hidden;
-  border:1.5px dashed var(--tbd);border-radius:12px 8px 13px 9px / 9px 13px 8px 12px;
-  background:radial-gradient(70% 55% at 24% 22%,color-mix(in srgb,var(--tbd) 16%,transparent) 0%,transparent 70%),radial-gradient(60% 50% at 80% 78%,color-mix(in srgb,var(--tbd) 20%,transparent) 0%,transparent 72%),radial-gradient(45% 35% at 62% 30%,color-mix(in srgb,var(--tbd) 9%,transparent) 0%,transparent 75%),color-mix(in srgb,var(--tbg) 70%,transparent)}
-.rp-tbprev .rp-tbtime{color:var(--tink);opacity:.75}
-.rp-tbprev .rp-tbname{font-weight:600}
+  border:1.5px dashed color-mix(in srgb,var(--tbd) 70%,transparent);border-radius:12px 8px 13px 9px / 9px 13px 8px 12px;
+  background:radial-gradient(70% 55% at 24% 22%,color-mix(in srgb,var(--tbd) 7%,transparent) 0%,transparent 70%),radial-gradient(60% 50% at 80% 78%,color-mix(in srgb,var(--tbd) 9%,transparent) 0%,transparent 72%),color-mix(in srgb,var(--tbg) 30%,transparent)}
+.rp-tbprev .rp-tbtime{color:var(--tink);opacity:.6}
+.rp-tbprev .rp-tbname{font-weight:600;opacity:.8}
 .rp-tbprev.rp-short{display:flex;gap:6px;align-items:baseline}
 .rp-uchip.rp-tbprev{position:static;display:inline-block;padding:0 8px;margin:1px 2px}
-.rp-prevnote{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 10px;font-size:12.5px;color:var(--ink-2)}
-.rp-prevnote .rp-pill:first-of-type{margin-left:4px}
+.rp-tb.rp-tbcopy{opacity:.85;box-shadow:var(--shadow);z-index:6}
+/* Schedule's toolbar: one line; the message at its end gives way first */
+.rp-schbar{flex-wrap:nowrap}
+.rp-schbar > *{flex-shrink:0}
+.rp-schbar .rp-schmsg{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:12px;color:var(--ink-3)}
+.rp-schmsg b{color:var(--ink-2)}
+.rp-schmsg .rp-link{font-size:12px;margin-left:6px}
+.rp-tplmenu{position:relative;display:inline-flex}
+.rp-tplbtn{min-width:120px;justify-content:space-between;display:inline-flex;gap:8px}
+.rp-tplbtn.rp-dim{color:var(--ink-3);cursor:default}
+.rp-tpllist{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:50;min-width:100%;flex-direction:column;padding:4px;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(28,34,48,.16)}
+.rp-tplmenu.rp-open .rp-tpllist{display:flex}
+.rp-tplitem{border:none;background:none;font:inherit;font-size:13px;color:var(--ink);text-align:left;white-space:nowrap;padding:5px 10px;border-radius:6px;cursor:pointer;display:flex;gap:10px;justify-content:space-between}
+.rp-tplitem:hover{background:var(--accent-soft)}
+.rp-tplitem.rp-on{font-weight:600}
+.rp-tplitem small{color:var(--ink-3);font-weight:400}
 .rp-uchip[class*="rp-c-"]{background:var(--tbg);color:var(--tink)}
 .rp-section[class*="rp-c-"]{box-shadow:inset 4px 0 0 var(--tbd)}
 .rp-dayright .rp-section[class*="rp-c-"]{background:linear-gradient(90deg,var(--tbg),var(--sheet) 55%)}

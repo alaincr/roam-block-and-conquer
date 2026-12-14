@@ -209,6 +209,9 @@ async function onClick(e) {
     ui.collapsed[el.dataset.collapse] = !ui.collapsed[el.dataset.collapse];
     return render();
   }
+  if (!t.closest(".rp-tplmenu")) document.querySelectorAll(`#${PANEL_ID} .rp-tplmenu.rp-open`).forEach((m) => m.classList.remove("rp-open"));
+  if ((el = closestData(t, "tplmenu"))) return el.parentElement.classList.toggle("rp-open");
+  if ((el = closestData(t, "tplpick"))) return ((ui.sched.tpl = el.dataset.tplpick), (ui.sched.preview = true), render());
   if ((el = closestData(t, "tpl"))) return onTemplate(el.dataset.tpl);
   if ((el = closestData(t, "proc"))) return onProc(el.dataset.proc);
   if ((el = closestData(t, "bgoal"))) return editBlockGoal(el.dataset.bgoal);
@@ -455,7 +458,7 @@ async function onBulk(kind) {
 async function onTemplate(kind) {
   const ws = weekStartOf(ui.date);
   const tpls = getTemplates();
-  const sel = document.querySelector(`#${PANEL_ID} [data-tplselect]`)?.value;
+  const sel = selTemplate(tpls);
   const tpl = tpls.find((x) => x.name === sel);
   if (kind === "save") {
     const name = await promptBox("Save this week as a template", "e.g. Default week, Conference week", sel || "");
@@ -775,7 +778,7 @@ function onPointerDown(e) {
   if (ui.view !== "schedule" || e.button !== 0) return;
   const col = e.target.closest(".rp-scol");
   if (!col) return;
-  const tb = e.target.closest(".rp-tb[data-tb]");
+  let tb = e.target.closest(".rp-tb[data-tb]");
   e.preventDefault();
   const startMin = dayStartHour() * 60;
   const endMin = dayEndHour() * 60;
@@ -790,6 +793,15 @@ function onPointerDown(e) {
     let s1 = s0;
     let e1 = e0;
     let toDate = tb.dataset.date;
+    // Holding ⌥ Option (Alt) copies the block: a copy follows the pointer and the original stays put.
+    const copy = e.altKey && mode === "move";
+    const orig = tb;
+    if (copy) {
+      tb = orig.cloneNode(true);
+      tb.removeAttribute("title");
+      tb.classList.add("rp-tbcopy");
+      orig.after(tb);
+    }
     tb.classList.add("rp-dragging");
     onMove = (ev) => {
       const dy = (ev.clientY - y0) / PPM;
@@ -812,8 +824,10 @@ function onPointerDown(e) {
     };
     onUp = () => {
       tb.classList.remove("rp-dragging");
-      if (!moved) return editTimeBlock(tb.dataset.tb, parseYmd(tb.dataset.date));
-      const name = parseBlock(getString(tb.dataset.tb)).name;
+      if (copy && !moved) tb.remove();
+      if (!moved) return editTimeBlock(orig.dataset.tb, parseYmd(orig.dataset.date));
+      const name = parseBlock(getString(orig.dataset.tb)).name;
+      if (copy) return act(() => createTimeBlock(parseYmd(toDate), s1, e1, name), "copy time block");
       act(() => updateTimeBlock(tb.dataset.tb, parseYmd(tb.dataset.date), parseYmd(toDate), s1, e1, name), "move time block");
     };
   } else {
@@ -890,6 +904,20 @@ function millerKey(e) {
 /* Master list keys, caught at the window (like Process mode) so they work wherever focus is and before Roam takes them:
  * arrows move, N adds a task, P a project, I a milestone, C a category, in whatever you're looking at. */
 /* Today: N (or "+ Task") jumps to the add-a-task box at the top. */
+/* Schedule's template menu: pointing at a template shows it on the week; leaving the list goes back to what's picked. */
+function onTplHover(e) {
+  const sched = e.target.closest?.(".rp-sched");
+  if (!sched) return;
+  const item = e.target.closest(".rp-tplitem");
+  const inMenu = e.target.closest(".rp-tplmenu.rp-open");
+  const show = (i) => {
+    sched.querySelectorAll(".rp-tplprev").forEach((x) => x.classList.toggle("rp-on", i == null ? x.classList.contains("rp-tplsel") && !!ui.sched.preview : x.dataset.tpli === i));
+    sched.classList.toggle("rp-previewing", i != null || !!ui.sched.preview);
+  };
+  if (item) show(item.dataset.tpli);
+  else if (!inMenu && sched.dataset.hov) show(null);
+  sched.dataset.hov = item ? "1" : "";
+}
 function onPanelResize() {
   const root = document.getElementById(PANEL_ID);
   if (root) fitHeader(root);
@@ -1108,11 +1136,6 @@ function onChange(e) {
     st[e.target.matches("[data-stfrom]") ? "from" : "to"] = parseYmd(e.target.value);
     return render();
   }
-  if (e.target.matches("[data-tplselect]")) {
-    ui.sched.tpl = e.target.value;
-    ui.sched.preview = true; // see it on the week before applying it
-    render();
-  }
 }
 
 function onDragStart(e) {
@@ -1327,6 +1350,7 @@ function openPanel(view) {
     root.addEventListener("mousedown", (e) => e.target === root && closePanel());
     root.addEventListener("click", onClick);
     root.addEventListener("mouseover", onTipHover);
+    root.addEventListener("mouseover", onTplHover);
     window.addEventListener("contextmenu", onPanelContextMenu, true);
     root.addEventListener("keydown", onKeydown);
     root.addEventListener("input", onInput);
@@ -2194,7 +2218,7 @@ function settingsGroups() {
       action: { type: "switch", onChange: (e) => (e.target.checked ? labStart("calendar") : labStop("calendar"), setTimeout(render, 0)) },
     },
     { id: "chooseTags", name: "Tags for # suggestions", description: "Pick which tags on your open tasks are offered when you type #.", action: { type: "button", content: "Choose tags…", onClick: () => chooseTags() } },
-    { id: "welcomeAgain", name: "Getting started", description: "Show the welcome and its setup steps again on Today.", action: { type: "button", content: "Show the welcome", onClick: () => (setSetting("welcomeDone", false), (ui.view = "day"), (ui.welcome = true), render()) } },
+    { id: "welcomeAgain", name: "Welcome page", description: "Bring back the welcome page and its setup steps. It opens on Today the next time you open Block & Conquer.", action: { type: "button", content: "Show it next time", onClick: () => (setSetting("welcomeDone", false), (ui.view = "day"), (ui.welcome = true), render()) } },
     { id: "defaultSections", name: "Default day sections", description: "Comma-separated. Days with no time blocks (and no default template) start with these. Default: Anytime, for tasks planned for the day but not for a particular time.", action: { type: "input", placeholder: "Anytime" } },
   ];
   const tasks = [

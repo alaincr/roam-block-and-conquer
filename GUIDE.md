@@ -54,7 +54,7 @@ Plans stack: a task can be in a month, a week and a day at once. Whatever you've
 
 ## Build your week before you fill it
 
-This is the step most planners skip. In **Schedule**, lay out your week's timeblocks first, to fit the way your brain works: deep work when you're sharpest, email and meetings bundled together, since getting back into a task after switching takes 8 to 20 minutes. Drag in the grid to draw a block; drag it to move it, or its bottom edge to resize.
+This is the step most planners skip. In **Schedule**, lay out your week's timeblocks first, to fit the way your brain works: deep work when you're sharpest, email and meetings bundled together, since getting back into a task after switching takes 8 to 20 minutes. Drag in the grid to draw a block; drag it to move it, or its bottom edge to resize. Hold ⌥ Option (Alt on Windows) while dragging a block to copy it to another day. Save a week you like as a template and **Make default**: every day you haven't planned yet gets those blocks, so you build your schedule once instead of every week. Pointing at a template in the list shows it on the week, in a dashed outline, before you apply it.
 
 ![Schedule: a week of color-coded timeblocks with Google Calendar events, and the week's hours for each kind of block](https://raw.githubusercontent.com/ymshulman/roam-block-and-conquer/main/docs/screenshots/schedule.png)
 

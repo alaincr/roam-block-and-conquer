@@ -3,7 +3,10 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
-- Schedule: picking a template in the list draws it over the week first, as a dashed watercolor wash in each block's color, with Apply to week, Add to week and Hide preview beside it; nothing changes until you apply it. Pointing at Apply to week or Add to week shows the same preview.
+- Schedule: templates are a small menu: pointing at one draws it over the week as a faint dashed watercolor wash in each block's colors, and clicking it keeps the preview until you apply it or Hide preview. Pointing at Apply to week also hides the blocks it would replace (blocks holding tasks stay); pointing at Add to week keeps them all.
+- Schedule: hold ⌥ Option (Alt) and drag a time block to copy it to another day or time; the original stays put. Hovering a block says so.
+- Schedule: the toolbar is one line, with the drag tips (or what's being previewed) at its end, so the grid starts higher. What a default template does is in Make default's tooltip: every day you haven't planned yet gets its blocks, so you build your week once.
+- Settings: Welcome page › Show it next time, which says the welcome opens on Today the next time you open the planner.
 
 ## v0.7.13 (Dec 14, 2026), current
 - New-task box: the line under the due, + and ~ lists reads as one action: choose with the arrows, then Enter, Tab or Space to set it. Space picks once you've moved with the arrows, or when what you typed (3d, next wed, 20m) is the highlighted choice; otherwise it's just a space.

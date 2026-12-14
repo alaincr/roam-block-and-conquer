@@ -3313,6 +3313,11 @@ function viewMonths(snap) {
 /* ---------------------------------------------------------- schedule view */
 
 const PPM = 1; // pixels per minute in the schedule grid
+/* The template picked in Schedule's menu: the one chosen this session, else the default, else the first. */
+function selTemplate(tpls) {
+  const def = setting("defaultTemplate", "");
+  return ui.sched.tpl && tpls.some((x) => x.name === ui.sched.tpl) ? ui.sched.tpl : def || (tpls[0] && tpls[0].name) || "";
+}
 function viewSchedule(snap) {
   const ws = weekStartOf(ui.date);
   const t = today();
@@ -3321,26 +3326,28 @@ function viewSchedule(snap) {
   const height = (endMin - startMin) * PPM;
   const tpls = getTemplates();
   const def = setting("defaultTemplate", "");
-  const sel = ui.sched.tpl && tpls.some((x) => x.name === ui.sched.tpl) ? ui.sched.tpl : def || (tpls[0] && tpls[0].name) || "";
+  const sel = selTemplate(tpls);
+  const prevTpl = tpls.find((x) => x.name === sel);
+  const preview = !!(ui.sched.preview && prevTpl);
+  // Templates are a small menu of their own: pointing at one previews it on the week, clicking picks it.
+  const menu = tpls.length
+    ? `<span class="rp-tplmenu"><button class="rp-pill rp-tiny rp-tplbtn" data-tplmenu>${esc(sel)} <span aria-hidden="true">▾</span></button>
+        <span class="rp-tpllist">${tpls.map((x, i) => `<button class="rp-tplitem ${x.name === sel ? "rp-on" : ""}" data-tplpick="${esc(x.name)}" data-tpli="${i}">${esc(x.name)}${x.name === def ? " <small>★ default</small>" : ""}</button>`).join("")}</span></span>`
+    : `<span class="rp-pill rp-tiny rp-tplbtn rp-dim">No templates yet</span>`;
+  const defTip = "Make this your usual week: every day you haven't planned yet gets these blocks, here and in Days and Today, so you build your schedule once instead of every week. Days in a week you've already set up keep their own blocks.";
   const tbar = `<div class="rp-schbar">
-      <span class="rp-colhead rp-inline">Templates</span>
-      <select class="rp-select" data-tplselect>${tpls.length ? tpls.map((x) => `<option ${x.name === sel ? "selected" : ""}>${esc(x.name)}</option>`).join("") : `<option value="">No templates yet</option>`}</select>
-      <button class="rp-pill rp-tiny" data-tpl="replace" ${tpls.length ? "" : "disabled"} title="Replace this week's empty blocks with the template">Apply to week</button>
-      <button class="rp-pill rp-tiny" data-tpl="merge" ${tpls.length ? "" : "disabled"} title="Add the template's blocks, keep what's there">Add to week</button>
-      <button class="rp-pill rp-tiny" data-tpl="default" ${tpls.length ? "" : "disabled"}>${sel && sel === def ? "★ Default" : "Make default"}</button>
+      <span class="rp-colhead rp-inline">Templates</span>${menu}
+      <button class="rp-pill rp-tiny" data-tpl="replace" ${tpls.length ? "" : "disabled"} title="Put the template on this week instead of its blocks (blocks that hold tasks stay)">Apply to week</button>
+      <button class="rp-pill rp-tiny" data-tpl="merge" ${tpls.length ? "" : "disabled"} title="Add the template's blocks, keeping this week's">Add to week</button>
+      <button class="rp-pill rp-tiny" data-tpl="default" ${tpls.length ? "" : "disabled"} title="${esc(defTip)}">${sel && sel === def ? "★ Default" : "Make default"}</button>
       <span class="rp-vsep"></span>
       <button class="rp-pill rp-tiny" data-tpl="save">Save week as template…</button>
       <button class="rp-pill rp-tiny" data-tpl="clear" title="Remove this week's blocks that hold no tasks">Clear week</button>
       ${ADDONS.schedBar.map((f) => f(ws)).join("")}
-      <span class="rp-hint">Drag in the grid to add a block. Drag a block to move it, its bottom edge to resize, click to edit.</span>
+      ${preview
+        ? `<span class="rp-schmsg">Previewing <b data-prevname>${esc(prevTpl.name)}</b> · nothing changes until you apply it <button class="rp-link" data-tpl="unpreview">Hide preview</button></span>`
+        : `<span class="rp-schmsg" title="Drag in the grid to add a block. Drag a block to move it, hold ⌥ Option (Alt) to copy it, drag its bottom edge to resize, click to edit.">Drag to add a block · ⌥ drag to copy one</span>`}
     </div>`;
-  // A template you pick in the list (or point at Apply/Add for) is drawn over the week in a dashed wash first.
-  const prevTpl = tpls.find((x) => x.name === sel);
-  const preview = !!(ui.sched.preview && prevTpl);
-  const prevNote = preview
-    ? `<div class="rp-prevnote">Previewing <b>${esc(prevTpl.name)}</b> in dashed outline. Nothing changes until you apply it.
-        <button class="rp-pill rp-tiny rp-primary" data-tpl="replace">Apply to week</button><button class="rp-pill rp-tiny" data-tpl="merge">Add to week</button><button class="rp-pill rp-tiny" data-tpl="unpreview">Hide preview</button></div>`
-    : "";
   let heads = "";
   let untimed = "";
   let cols = "";
@@ -3360,35 +3367,41 @@ function viewSchedule(snap) {
     const dueHere = showDue() ? dueByDay(snap)[ymd(d)] : null;
     // Add-ons can draw on a day: things at a time in its column, things with no time in the No time row.
     const extra = ADDONS.schedDay.map((f) => f(d, { startMin, endMin, ppm: PPM }) || {});
-    const prev = prevTpl ? (templateDay(prevTpl, d) || []).map((l) => parseBlock(l)) : [];
-    const prevCol = prev
-      .filter((g) => g.start != null)
-      .map((g) => {
-        const top = Math.max(0, (g.start - startMin) * PPM);
-        const h = Math.max(15, (Math.min(g.end, endMin) - Math.max(g.start, startMin)) * PPM);
-        return `<div class="rp-tbprev ${h < 40 ? "rp-short" : ""} ${colorCls(g.name)}" style="top:${top}px;height:${h}px"><div class="rp-tbtime">${tmRange(g.start, g.end)}</div><div class="rp-tbname">${esc(g.name)}</div></div>`;
-      })
-      .join("");
-    const prevUntimed = prev.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-tbprev ${colorCls(g.name)}">${esc(g.name)}</span>`).join("");
+    // Every template's blocks are drawn, hidden: the one picked (or pointed at in the menu) shows as a dashed wash.
+    const prevLayers = tpls.map((tp, ti) => {
+      const prev = (templateDay(tp, d) || []).map((l) => parseBlock(l));
+      const on = tp.name === sel ? `rp-tplsel ${preview ? "rp-on" : ""}` : "";
+      const col = prev
+        .filter((g) => g.start != null)
+        .map((g) => {
+          const top = Math.max(0, (g.start - startMin) * PPM);
+          const h = Math.max(15, (Math.min(g.end, endMin) - Math.max(g.start, startMin)) * PPM);
+          return `<div class="rp-tbprev ${h < 40 ? "rp-short" : ""} ${colorCls(g.name)}" style="top:${top}px;height:${h}px"><div class="rp-tbtime">${tmRange(g.start, g.end)}</div><div class="rp-tbname">${esc(g.name)}</div></div>`;
+        })
+        .join("");
+      const unt = prev.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-tbprev ${colorCls(g.name)}">${esc(g.name)}</span>`).join("");
+      return { col: col && `<div class="rp-tplprev ${on}" data-tpli="${ti}">${col}</div>`, unt: unt && `<span class="rp-tplprev ${on}" data-tpli="${ti}">${unt}</span>` };
+    });
+    const prevCol = prevLayers.map((x) => x.col).join("");
+    const prevUntimed = prevLayers.map((x) => x.unt).join("");
     untimed += `<div class="rp-ucell ${sd}">${extra.map((x) => x.untimed || "").join("")}${dueHere ? dueChips(dueHere, 3) : ""}${secs.filter((s) => s.start == null).map((s) => `<span class="rp-uchip ${colorCls(s.name)}" data-tbedit="${esc(s.uid)}" data-date="${ymd(d)}">${esc(s.name)}${s.entries.length ? ` <b>${s.entries.length}</b>` : ""}</span>`).join("")}
-      ${ghosts.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-ghosttb">${esc(g.name)}</span>`).join("")}${prevUntimed ? `<span class="rp-tplprev">${prevUntimed}</span>` : ""}</div>`;
+      ${ghosts.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-ghosttb">${esc(g.name)}</span>`).join("")}${prevUntimed}</div>`;
     const block = (s, ghost) => {
       const top = Math.max(0, (s.start - startMin) * PPM);
       const h = Math.max(15, (Math.min(s.end, endMin) - Math.max(s.start, startMin)) * PPM);
       const n = ghost ? 0 : s.entries.length;
-      return `<div class="rp-tb ${ghost ? "rp-ghosttb" : ""} ${h < 40 ? "rp-short" : ""} ${colorCls(s.name)}" ${ghost ? "" : `data-tb="${esc(s.uid)}" data-date="${ymd(d)}" data-start="${s.start}" data-end="${s.end}"`} style="top:${top}px;height:${h}px">
+      return `<div class="rp-tb ${ghost ? "rp-ghosttb" : ""} ${n ? "rp-tbfull" : ""} ${h < 40 ? "rp-short" : ""} ${colorCls(s.name)}" ${ghost ? "" : `data-tb="${esc(s.uid)}" data-date="${ymd(d)}" data-start="${s.start}" data-end="${s.end}" title="Drag to move · hold ⌥ Option (Alt) and drag to copy · click to edit"`} style="top:${top}px;height:${h}px">
         <div class="rp-tbtime">${tmRange(s.start, s.end)}</div><div class="rp-tbname">${esc(s.name)}</div>${n ? `<div class="rp-tbn">${n} task${n > 1 ? "s" : ""}</div>` : ""}
         ${ghost ? "" : `<div class="rp-tbresize"></div>`}</div>`;
     };
     const now = new Date();
     const nowLine = sameDay(d, t) ? `<div class="rp-nowline" style="top:${(now.getHours() * 60 + now.getMinutes() - startMin) * PPM}px"></div>` : "";
-    cols += `<div class="rp-scol ${sameDay(d, t) ? "rp-istoday" : ""} ${sd}" data-scol="${ymd(d)}">${secs.filter((s) => s.start != null).map((s) => block(s, false)).join("")}${ghosts.filter((g) => g.start != null).map((g) => block(g, true)).join("")}${extra.map((x) => x.col || "").join("")}${prevCol ? `<div class="rp-tplprev">${prevCol}</div>` : ""}${nowLine}</div>`;
+    cols += `<div class="rp-scol ${sameDay(d, t) ? "rp-istoday" : ""} ${sd}" data-scol="${ymd(d)}">${secs.filter((s) => s.start != null).map((s) => block(s, false)).join("")}${ghosts.filter((g) => g.start != null).map((g) => block(g, true)).join("")}${extra.map((x) => x.col || "").join("")}${prevCol}${nowLine}</div>`;
   }
   let hours = "";
   for (let h = dayStartHour(); h < dayEndHour(); h++) hours += `<div class="rp-hour" style="height:${60 * PPM}px"><span>${hourLabel(h)}</span></div>`;
   const starter = starterWeekCard(tpls, def);
-  const ghostNote = !def && !starter ? `<div class="rp-schnote">Days with no blocks show your default sections (${esc(setting("defaultSections", "Anytime"))}) in the other views. Make a template the default to use it instead.</div>` : "";
-  return `<div class="rp-single rp-sched ${preview ? "rp-previewing" : ""}">${tbar}${prevNote}${starter}${ghostNote}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
+  return `<div class="rp-single rp-sched ${preview ? "rp-previewing" : ""}">${tbar}${starter}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
     <div class="rp-sgrid-head" style="${scols}"><div class="rp-sgut"></div>${heads}</div>
     <div class="rp-sgrid-head rp-untimed" style="${scols}"><div class="rp-sgut"><span>No time</span></div>${untimed}</div>
     <div class="rp-scroll rp-sbody" data-scroll="sched"><div class="rp-sgrid" style="height:${height}px;${scols}"><div class="rp-sgut rp-hours">${hours}</div>${cols}</div></div>
@@ -4532,6 +4545,9 @@ async function onClick(e) {
     ui.collapsed[el.dataset.collapse] = !ui.collapsed[el.dataset.collapse];
     return render();
   }
+  if (!t.closest(".rp-tplmenu")) document.querySelectorAll(`#${PANEL_ID} .rp-tplmenu.rp-open`).forEach((m) => m.classList.remove("rp-open"));
+  if ((el = closestData(t, "tplmenu"))) return el.parentElement.classList.toggle("rp-open");
+  if ((el = closestData(t, "tplpick"))) return ((ui.sched.tpl = el.dataset.tplpick), (ui.sched.preview = true), render());
   if ((el = closestData(t, "tpl"))) return onTemplate(el.dataset.tpl);
   if ((el = closestData(t, "proc"))) return onProc(el.dataset.proc);
   if ((el = closestData(t, "bgoal"))) return editBlockGoal(el.dataset.bgoal);
@@ -4778,7 +4794,7 @@ async function onBulk(kind) {
 async function onTemplate(kind) {
   const ws = weekStartOf(ui.date);
   const tpls = getTemplates();
-  const sel = document.querySelector(`#${PANEL_ID} [data-tplselect]`)?.value;
+  const sel = selTemplate(tpls);
   const tpl = tpls.find((x) => x.name === sel);
   if (kind === "save") {
     const name = await promptBox("Save this week as a template", "e.g. Default week, Conference week", sel || "");
@@ -5098,7 +5114,7 @@ function onPointerDown(e) {
   if (ui.view !== "schedule" || e.button !== 0) return;
   const col = e.target.closest(".rp-scol");
   if (!col) return;
-  const tb = e.target.closest(".rp-tb[data-tb]");
+  let tb = e.target.closest(".rp-tb[data-tb]");
   e.preventDefault();
   const startMin = dayStartHour() * 60;
   const endMin = dayEndHour() * 60;
@@ -5113,6 +5129,15 @@ function onPointerDown(e) {
     let s1 = s0;
     let e1 = e0;
     let toDate = tb.dataset.date;
+    // Holding ⌥ Option (Alt) copies the block: a copy follows the pointer and the original stays put.
+    const copy = e.altKey && mode === "move";
+    const orig = tb;
+    if (copy) {
+      tb = orig.cloneNode(true);
+      tb.removeAttribute("title");
+      tb.classList.add("rp-tbcopy");
+      orig.after(tb);
+    }
     tb.classList.add("rp-dragging");
     onMove = (ev) => {
       const dy = (ev.clientY - y0) / PPM;
@@ -5135,8 +5160,10 @@ function onPointerDown(e) {
     };
     onUp = () => {
       tb.classList.remove("rp-dragging");
-      if (!moved) return editTimeBlock(tb.dataset.tb, parseYmd(tb.dataset.date));
-      const name = parseBlock(getString(tb.dataset.tb)).name;
+      if (copy && !moved) tb.remove();
+      if (!moved) return editTimeBlock(orig.dataset.tb, parseYmd(orig.dataset.date));
+      const name = parseBlock(getString(orig.dataset.tb)).name;
+      if (copy) return act(() => createTimeBlock(parseYmd(toDate), s1, e1, name), "copy time block");
       act(() => updateTimeBlock(tb.dataset.tb, parseYmd(tb.dataset.date), parseYmd(toDate), s1, e1, name), "move time block");
     };
   } else {
@@ -5213,6 +5240,20 @@ function millerKey(e) {
 /* Master list keys, caught at the window (like Process mode) so they work wherever focus is and before Roam takes them:
  * arrows move, N adds a task, P a project, I a milestone, C a category, in whatever you're looking at. */
 /* Today: N (or "+ Task") jumps to the add-a-task box at the top. */
+/* Schedule's template menu: pointing at a template shows it on the week; leaving the list goes back to what's picked. */
+function onTplHover(e) {
+  const sched = e.target.closest?.(".rp-sched");
+  if (!sched) return;
+  const item = e.target.closest(".rp-tplitem");
+  const inMenu = e.target.closest(".rp-tplmenu.rp-open");
+  const show = (i) => {
+    sched.querySelectorAll(".rp-tplprev").forEach((x) => x.classList.toggle("rp-on", i == null ? x.classList.contains("rp-tplsel") && !!ui.sched.preview : x.dataset.tpli === i));
+    sched.classList.toggle("rp-previewing", i != null || !!ui.sched.preview);
+  };
+  if (item) show(item.dataset.tpli);
+  else if (!inMenu && sched.dataset.hov) show(null);
+  sched.dataset.hov = item ? "1" : "";
+}
 function onPanelResize() {
   const root = document.getElementById(PANEL_ID);
   if (root) fitHeader(root);
@@ -5431,11 +5472,6 @@ function onChange(e) {
     st[e.target.matches("[data-stfrom]") ? "from" : "to"] = parseYmd(e.target.value);
     return render();
   }
-  if (e.target.matches("[data-tplselect]")) {
-    ui.sched.tpl = e.target.value;
-    ui.sched.preview = true; // see it on the week before applying it
-    render();
-  }
 }
 
 function onDragStart(e) {
@@ -5650,6 +5686,7 @@ function openPanel(view) {
     root.addEventListener("mousedown", (e) => e.target === root && closePanel());
     root.addEventListener("click", onClick);
     root.addEventListener("mouseover", onTipHover);
+    root.addEventListener("mouseover", onTplHover);
     window.addEventListener("contextmenu", onPanelContextMenu, true);
     root.addEventListener("keydown", onKeydown);
     root.addEventListener("input", onInput);
@@ -6517,7 +6554,7 @@ function settingsGroups() {
       action: { type: "switch", onChange: (e) => (e.target.checked ? labStart("calendar") : labStop("calendar"), setTimeout(render, 0)) },
     },
     { id: "chooseTags", name: "Tags for # suggestions", description: "Pick which tags on your open tasks are offered when you type #.", action: { type: "button", content: "Choose tags…", onClick: () => chooseTags() } },
-    { id: "welcomeAgain", name: "Getting started", description: "Show the welcome and its setup steps again on Today.", action: { type: "button", content: "Show the welcome", onClick: () => (setSetting("welcomeDone", false), (ui.view = "day"), (ui.welcome = true), render()) } },
+    { id: "welcomeAgain", name: "Welcome page", description: "Bring back the welcome page and its setup steps. It opens on Today the next time you open Block & Conquer.", action: { type: "button", content: "Show it next time", onClick: () => (setSetting("welcomeDone", false), (ui.view = "day"), (ui.welcome = true), render()) } },
     { id: "defaultSections", name: "Default day sections", description: "Comma-separated. Days with no time blocks (and no default template) start with these. Default: Anytime, for tasks planned for the day but not for a particular time.", action: { type: "input", placeholder: "Anytime" } },
   ];
   const tasks = [
@@ -7287,18 +7324,37 @@ const CSS = `
 .rp-tb.rp-ghosttb[class*="rp-c-"]{background:transparent;border-color:var(--tbd);opacity:.55}
 /* Template preview: a watercolor wash with a dashed edge, over the week */
 .rp-tplprev{display:none}
-.rp-sched.rp-previewing .rp-tplprev,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-tplprev{display:contents}
-.rp-sched.rp-previewing .rp-scol > .rp-tb,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-scol > .rp-tb{opacity:.35}
+.rp-tplprev.rp-on,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-tplprev.rp-tplsel{display:contents}
+/* Previewing: this week's blocks fade back. Pointing at Apply hides the ones it would replace (blocks holding tasks
+   stay); pointing at Add keeps them all. */
+.rp-sched.rp-previewing .rp-scol > .rp-tb{opacity:.4}
+.rp-sched:has([data-tpl="replace"]:hover) .rp-scol > .rp-tb:not(.rp-tbfull){opacity:0}
+.rp-sched:has([data-tpl="replace"]:hover) .rp-scol > .rp-tb.rp-tbfull{opacity:.4}
+.rp-sched:has([data-tpl="merge"]:hover) .rp-scol > .rp-tb{opacity:1}
 .rp-tbprev:not([class*="rp-c-"]){--tbg:#E9EDFA;--tbd:#2D4CC2;--tink:#1F3690}
 .rp-tbprev{position:absolute;left:5px;right:5px;z-index:3;pointer-events:none;box-sizing:border-box;padding:3px 8px;font-size:12px;line-height:1.25;color:var(--tink);overflow:hidden;
-  border:1.5px dashed var(--tbd);border-radius:12px 8px 13px 9px / 9px 13px 8px 12px;
-  background:radial-gradient(70% 55% at 24% 22%,color-mix(in srgb,var(--tbd) 16%,transparent) 0%,transparent 70%),radial-gradient(60% 50% at 80% 78%,color-mix(in srgb,var(--tbd) 20%,transparent) 0%,transparent 72%),radial-gradient(45% 35% at 62% 30%,color-mix(in srgb,var(--tbd) 9%,transparent) 0%,transparent 75%),color-mix(in srgb,var(--tbg) 70%,transparent)}
-.rp-tbprev .rp-tbtime{color:var(--tink);opacity:.75}
-.rp-tbprev .rp-tbname{font-weight:600}
+  border:1.5px dashed color-mix(in srgb,var(--tbd) 70%,transparent);border-radius:12px 8px 13px 9px / 9px 13px 8px 12px;
+  background:radial-gradient(70% 55% at 24% 22%,color-mix(in srgb,var(--tbd) 7%,transparent) 0%,transparent 70%),radial-gradient(60% 50% at 80% 78%,color-mix(in srgb,var(--tbd) 9%,transparent) 0%,transparent 72%),color-mix(in srgb,var(--tbg) 30%,transparent)}
+.rp-tbprev .rp-tbtime{color:var(--tink);opacity:.6}
+.rp-tbprev .rp-tbname{font-weight:600;opacity:.8}
 .rp-tbprev.rp-short{display:flex;gap:6px;align-items:baseline}
 .rp-uchip.rp-tbprev{position:static;display:inline-block;padding:0 8px;margin:1px 2px}
-.rp-prevnote{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 10px;font-size:12.5px;color:var(--ink-2)}
-.rp-prevnote .rp-pill:first-of-type{margin-left:4px}
+.rp-tb.rp-tbcopy{opacity:.85;box-shadow:var(--shadow);z-index:6}
+/* Schedule's toolbar: one line; the message at its end gives way first */
+.rp-schbar{flex-wrap:nowrap}
+.rp-schbar > *{flex-shrink:0}
+.rp-schbar .rp-schmsg{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:12px;color:var(--ink-3)}
+.rp-schmsg b{color:var(--ink-2)}
+.rp-schmsg .rp-link{font-size:12px;margin-left:6px}
+.rp-tplmenu{position:relative;display:inline-flex}
+.rp-tplbtn{min-width:120px;justify-content:space-between;display:inline-flex;gap:8px}
+.rp-tplbtn.rp-dim{color:var(--ink-3);cursor:default}
+.rp-tpllist{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:50;min-width:100%;flex-direction:column;padding:4px;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(28,34,48,.16)}
+.rp-tplmenu.rp-open .rp-tpllist{display:flex}
+.rp-tplitem{border:none;background:none;font:inherit;font-size:13px;color:var(--ink);text-align:left;white-space:nowrap;padding:5px 10px;border-radius:6px;cursor:pointer;display:flex;gap:10px;justify-content:space-between}
+.rp-tplitem:hover{background:var(--accent-soft)}
+.rp-tplitem.rp-on{font-weight:600}
+.rp-tplitem small{color:var(--ink-3);font-weight:400}
 .rp-uchip[class*="rp-c-"]{background:var(--tbg);color:var(--tink)}
 .rp-section[class*="rp-c-"]{box-shadow:inset 4px 0 0 var(--tbd)}
 .rp-dayright .rp-section[class*="rp-c-"]{background:linear-gradient(90deg,var(--tbg),var(--sheet) 55%)}
