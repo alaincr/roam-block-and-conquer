@@ -1439,6 +1439,22 @@ async function reorderSections(date) {
   if (want.every((s, i) => s.uid === have[i].uid)) return;
   for (let i = 0; i < want.length; i++) await moveBlock(want[i].uid, plan.planUid, i);
 }
+/* Delete a time block, but not its plans: its tasks stay planned for the day, in the day's untimed section
+   (the first one, or the first of your default sections, made if needed). */
+async function deleteTimeBlock(date, sec) {
+  if (sec.entries.length) {
+    const plan = getDayPlans()[ymd(date)];
+    let to = plan.sections.find((s) => s.uid !== sec.uid && s.start == null);
+    if (!to) {
+      const label = String(setting("defaultSections", "Anytime")).split(",").map((x) => x.trim()).filter(Boolean)[0] || "Anytime";
+      await createSection(plan.planUid, label);
+      to = getDayPlans()[ymd(date)].sections.find((s) => s.label === label && s.start == null);
+    }
+    for (const e of sec.entries) await moveBlock(e.uid, to.uid, "last");
+  }
+  await deleteBlock(sec.uid);
+  await reorderSections(date);
+}
 async function createTimeBlock(date, start, end, name) {
   const plan = await ensureDayPlan(date, { empty: true });
   await createSection(plan.planUid, blockLabel(start, end, name || "Block"));
@@ -3313,11 +3329,6 @@ function viewMonths(snap) {
 /* ---------------------------------------------------------- schedule view */
 
 const PPM = 1; // pixels per minute in the schedule grid
-/* The template picked in Schedule's menu: the one chosen this session, else the default, else the first. */
-function selTemplate(tpls) {
-  const def = setting("defaultTemplate", "");
-  return ui.sched.tpl && tpls.some((x) => x.name === ui.sched.tpl) ? ui.sched.tpl : def || (tpls[0] && tpls[0].name) || "";
-}
 function viewSchedule(snap) {
   const ws = weekStartOf(ui.date);
   const t = today();
@@ -3326,27 +3337,27 @@ function viewSchedule(snap) {
   const height = (endMin - startMin) * PPM;
   const tpls = getTemplates();
   const def = setting("defaultTemplate", "");
-  const sel = selTemplate(tpls);
-  const prevTpl = tpls.find((x) => x.name === sel);
-  const preview = !!(ui.sched.preview && prevTpl);
-  // Templates are a small menu of their own: pointing at one previews it on the week, clicking picks it.
-  const menu = tpls.length
-    ? `<span class="rp-tplmenu"><button class="rp-pill rp-tiny rp-tplbtn" data-tplmenu>${esc(sel)} <span aria-hidden="true">▾</span></button>
-        <span class="rp-tpllist">${tpls.map((x, i) => `<button class="rp-tplitem ${x.name === sel ? "rp-on" : ""}" data-tplpick="${esc(x.name)}" data-tpli="${i}">${esc(x.name)}${x.name === def ? " <small>★ default</small>" : ""}</button>`).join("")}</span></span>`
-    : `<span class="rp-pill rp-tiny rp-tplbtn rp-dim">No templates yet</span>`;
-  const defTip = "Make this your usual week: every day you haven't planned yet gets these blocks, here and in Days and Today, so you build your schedule once instead of every week. Days in a week you've already set up keep their own blocks.";
-  const tbar = `<div class="rp-schbar">
-      <span class="rp-colhead rp-inline">Templates</span>${menu}
-      <button class="rp-pill rp-tiny" data-tpl="replace" ${tpls.length ? "" : "disabled"} title="Put the template on this week instead of its blocks (blocks that hold tasks stay)">Apply to week</button>
-      <button class="rp-pill rp-tiny" data-tpl="merge" ${tpls.length ? "" : "disabled"} title="Add the template's blocks, keeping this week's">Add to week</button>
-      <button class="rp-pill rp-tiny" data-tpl="default" ${tpls.length ? "" : "disabled"} title="${esc(defTip)}">${sel && sel === def ? "★ Default" : "Make default"}</button>
-      <span class="rp-vsep"></span>
+  // Templates: a menu, each with Apply to week, Add to week, Make default and Delete beside it. Pointing at Apply or Add
+  // draws the template over the week (a faint dashed wash) until you move off.
+  const defTip = "Make this your usual week: every day you haven't planned yet gets these blocks, so you build your schedule once instead of every week. Days you've already set up keep their own blocks.";
+  const rows = tpls
+    .map(
+      (x, i) => `<span class="rp-tplrow" data-tpli="${i}"><span class="rp-tplname">${esc(x.name)}${x.name === def ? " <small>★ default</small>" : ""}</span><span class="rp-tplarr" aria-hidden="true">›</span>
+        <span class="rp-tplsub">
+          <button class="rp-tplitem" data-tplact="replace" data-tplname="${esc(x.name)}" data-tpli="${i}">Apply to week<small>replaces empty blocks</small></button>
+          <button class="rp-tplitem" data-tplact="merge" data-tplname="${esc(x.name)}" data-tpli="${i}">Add to week<small>keeps this week's</small></button>
+          <button class="rp-tplitem" data-tplact="default" data-tplname="${esc(x.name)}" title="${esc(defTip)}">${x.name === def ? "★ Default · click to unset" : "Make default"}</button>
+          <button class="rp-tplitem rp-danger" data-tplact="delete" data-tplname="${esc(x.name)}">Delete…</button>
+        </span></span>`
+    )
+    .join("");
+  const menu = `<span class="rp-tplmenu"><button class="rp-pill rp-tiny rp-tplbtn" data-tplmenu>Templates <span aria-hidden="true">▾</span></button>
+      <span class="rp-tpllist">${rows || `<span class="rp-tplnone">No templates yet. Draw a week, then <b>Save week as template…</b></span>`}</span></span>`;
+  const tbar = `<div class="rp-schbar">${menu}
       <button class="rp-pill rp-tiny" data-tpl="save">Save week as template…</button>
       <button class="rp-pill rp-tiny" data-tpl="clear" title="Remove this week's blocks that hold no tasks">Clear week</button>
       ${ADDONS.schedBar.map((f) => f(ws)).join("")}
-      ${preview
-        ? `<span class="rp-schmsg">Previewing <b data-prevname>${esc(prevTpl.name)}</b> · nothing changes until you apply it <button class="rp-link" data-tpl="unpreview">Hide preview</button></span>`
-        : `<span class="rp-schmsg" title="Drag in the grid to add a block. Drag a block to move it, hold ⌥ Option (Alt) to copy it, drag its bottom edge to resize, click to edit.">Drag to add a block · ⌥ drag to copy one</span>`}
+      <span class="rp-schmsg" title="Drag in an empty spot to add a block, drag a block to move it, drag its bottom edge to resize it, hold ⌥ Option (Alt) while dragging to copy it, click to edit.">Drag to add, move or resize a block · ⌥ drag to copy one</span>
     </div>`;
   let heads = "";
   let untimed = "";
@@ -3367,10 +3378,9 @@ function viewSchedule(snap) {
     const dueHere = showDue() ? dueByDay(snap)[ymd(d)] : null;
     // Add-ons can draw on a day: things at a time in its column, things with no time in the No time row.
     const extra = ADDONS.schedDay.map((f) => f(d, { startMin, endMin, ppm: PPM }) || {});
-    // Every template's blocks are drawn, hidden: the one picked (or pointed at in the menu) shows as a dashed wash.
+    // Every template's blocks are drawn, hidden; pointing at one in the Templates menu shows it as a dashed wash.
     const prevLayers = tpls.map((tp, ti) => {
       const prev = (templateDay(tp, d) || []).map((l) => parseBlock(l));
-      const on = tp.name === sel ? `rp-tplsel ${preview ? "rp-on" : ""}` : "";
       const col = prev
         .filter((g) => g.start != null)
         .map((g) => {
@@ -3380,7 +3390,7 @@ function viewSchedule(snap) {
         })
         .join("");
       const unt = prev.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-tbprev ${colorCls(g.name)}">${esc(g.name)}</span>`).join("");
-      return { col: col && `<div class="rp-tplprev ${on}" data-tpli="${ti}">${col}</div>`, unt: unt && `<span class="rp-tplprev ${on}" data-tpli="${ti}">${unt}</span>` };
+      return { col: col && `<div class="rp-tplprev" data-tpli="${ti}">${col}</div>`, unt: unt && `<span class="rp-tplprev" data-tpli="${ti}">${unt}</span>` };
     });
     const prevCol = prevLayers.map((x) => x.col).join("");
     const prevUntimed = prevLayers.map((x) => x.unt).join("");
@@ -3401,7 +3411,8 @@ function viewSchedule(snap) {
   let hours = "";
   for (let h = dayStartHour(); h < dayEndHour(); h++) hours += `<div class="rp-hour" style="height:${60 * PPM}px"><span>${hourLabel(h)}</span></div>`;
   const starter = starterWeekCard(tpls, def);
-  return `<div class="rp-single rp-sched ${preview ? "rp-previewing" : ""}">${tbar}${starter}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
+  const ghostNote = !def && !starter ? `<div class="rp-schnote">Days with no blocks show your default sections (${esc(setting("defaultSections", "Anytime"))}) in the other views. Make a template the default to use it instead.</div>` : "";
+  return `<div class="rp-single rp-sched">${tbar}${starter}${ghostNote}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
     <div class="rp-sgrid-head" style="${scols}"><div class="rp-sgut"></div>${heads}</div>
     <div class="rp-sgrid-head rp-untimed" style="${scols}"><div class="rp-sgut"><span>No time</span></div>${untimed}</div>
     <div class="rp-scroll rp-sbody" data-scroll="sched"><div class="rp-sgrid" style="height:${height}px;${scols}"><div class="rp-sgut rp-hours">${hours}</div>${cols}</div></div>
@@ -3470,7 +3481,7 @@ function editBlockModal(sec) {
        <button class="rp-swatch ${colorFor(sec.name) ? "" : "rp-on"}" data-color="" title="No color">∅</button>
        ${BLOCK_COLORS.map((c) => `<button class="rp-swatch rp-c-${c} ${colorFor(sec.name) === c ? "rp-on" : ""}" data-color="${c}" title="${c}"></button>`).join("")}</div>
      <div class="rp-hint">The color goes with the name, so every block called this gets it.</div>
-     <div class="rp-row">${sec.isNew ? "" : `<button data-v="delete" class="rp-danger">Delete${n ? ` (and unplan ${n} task${n > 1 ? "s" : ""})` : ""}</button>`}<span style="flex:1"></span><button data-v="cancel">Cancel</button><button class="rp-primary" data-v="save">Save</button></div>`,
+     <div class="rp-row">${sec.isNew ? "" : `<button data-v="delete" class="rp-danger">Delete</button>${n ? `<span class="rp-hint">Its ${n} task${n > 1 ? "s stay" : " stays"} planned for the day.</span>` : ""}`}<span style="flex:1"></span><button data-v="cancel">Cancel</button><button class="rp-primary" data-v="save">Save</button></div>`,
     (bg, done) => {
       const get = (f) => bg.querySelector(`[data-f="${f}"]`).value;
       const toMin = (v) => (v ? +v.split(":")[0] * 60 + +v.split(":")[1] : null);
@@ -4547,7 +4558,7 @@ async function onClick(e) {
   }
   if (!t.closest(".rp-tplmenu")) document.querySelectorAll(`#${PANEL_ID} .rp-tplmenu.rp-open`).forEach((m) => m.classList.remove("rp-open"));
   if ((el = closestData(t, "tplmenu"))) return el.parentElement.classList.toggle("rp-open");
-  if ((el = closestData(t, "tplpick"))) return ((ui.sched.tpl = el.dataset.tplpick), (ui.sched.preview = true), render());
+  if ((el = closestData(t, "tplact"))) return onTemplate(el.dataset.tplact, el.dataset.tplname);
   if ((el = closestData(t, "tpl"))) return onTemplate(el.dataset.tpl);
   if ((el = closestData(t, "proc"))) return onProc(el.dataset.proc);
   if ((el = closestData(t, "bgoal"))) return editBlockGoal(el.dataset.bgoal);
@@ -4791,17 +4802,15 @@ async function onBulk(kind) {
   }
 }
 
-async function onTemplate(kind) {
+async function onTemplate(kind, name) {
   const ws = weekStartOf(ui.date);
   const tpls = getTemplates();
-  const sel = selTemplate(tpls);
-  const tpl = tpls.find((x) => x.name === sel);
+  const tpl = tpls.find((x) => x.name === name);
   if (kind === "save") {
-    const name = await promptBox("Save this week as a template", "e.g. Default week, Conference week", sel || "");
-    if (!name) return;
-    if (tpls.some((x) => x.name === name) && !(await confirmBox(`Replace the template "${name}"?`, "Replace"))) return;
-    ui.sched.tpl = name;
-    return act(() => saveTemplate(name, ws, snapshot()));
+    const nm = await promptBox("Save this week as a template", "e.g. Default week, Conference week", "");
+    if (!nm) return;
+    if (tpls.some((x) => x.name === nm) && !(await confirmBox(`Replace the template "${nm}"?`, "Replace"))) return;
+    return act(() => saveTemplate(nm, ws, snapshot()));
   }
   if (kind === "clear") {
     if (!(await confirmBox("Remove this week's time blocks that hold no tasks?", "Clear"))) return;
@@ -4810,15 +4819,18 @@ async function onTemplate(kind) {
       for (let i = 0; i < 7; i++) for (const s of plans[ymd(addDays(ws, i))]?.sections || []) if (!s.entries.length) await deleteBlock(s.uid);
     });
   }
-  if (kind === "unpreview") return ((ui.sched.preview = false), render());
   if (!tpl) return;
   if (kind === "default") {
     extAPI.settings.set("defaultTemplate", setting("defaultTemplate", "") === tpl.name ? "" : tpl.name);
     return render();
   }
-  if (kind === "replace" && !(await confirmBox(`Apply "${tpl.name}" to this week? Blocks that hold tasks are kept.`, "Apply"))) return;
-  ui.sched.preview = false;
-  return act(() => loadTemplate(tpl, ws, kind === "replace" ? "replace" : "merge"), "apply template");
+  if (kind === "delete") {
+    if (!(await confirmBox(`Delete the template "${tpl.name}"? Weeks it was applied to keep their blocks.`, "Delete"))) return;
+    if (setting("defaultTemplate", "") === tpl.name) extAPI.settings.set("defaultTemplate", "");
+    return act(() => deleteBlock(tpl.uid), "delete template");
+  }
+  // What it does was just shown on the week while you pointed at it, so it applies at once (and undoes).
+  return act(() => loadTemplate(tpl, ws, kind === "replace" ? "replace" : "merge"), kind === "replace" ? "apply template" : "add template");
 }
 
 async function editBlockGoal(name) {
@@ -4847,7 +4859,7 @@ async function editTimeBlock(uid, date) {
   if (!sec) return;
   const r = await editBlockModal(sec);
   if (r === undefined) return;
-  if (r === "delete") return act(() => deleteBlock(uid), "delete time block");
+  if (r === "delete") return act(() => deleteTimeBlock(date, sec), "delete time block");
   if (r.color !== undefined) setColorFor(r.name, r.color);
   return act(() => updateTimeBlock(uid, date, date, r.start, r.end, r.name), "edit time block");
 }
@@ -5240,19 +5252,30 @@ function millerKey(e) {
 /* Master list keys, caught at the window (like Process mode) so they work wherever focus is and before Roam takes them:
  * arrows move, N adds a task, P a project, I a milestone, C a category, in whatever you're looking at. */
 /* Today: N (or "+ Task") jumps to the add-a-task box at the top. */
-/* Schedule's template menu: pointing at a template shows it on the week; leaving the list goes back to what's picked. */
+/* Schedule's Templates menu: pointing at Apply to week or Add to week (or a template's name) draws that template over
+   the week; Apply also hides the blocks it would replace. Moving off the menu takes the preview away. */
 function onTplHover(e) {
   const sched = e.target.closest?.(".rp-sched");
   if (!sched) return;
-  const item = e.target.closest(".rp-tplitem");
-  const inMenu = e.target.closest(".rp-tplmenu.rp-open");
-  const show = (i) => {
-    sched.querySelectorAll(".rp-tplprev").forEach((x) => x.classList.toggle("rp-on", i == null ? x.classList.contains("rp-tplsel") && !!ui.sched.preview : x.dataset.tpli === i));
-    sched.classList.toggle("rp-previewing", i != null || !!ui.sched.preview);
-  };
-  if (item) show(item.dataset.tpli);
-  else if (!inMenu && sched.dataset.hov) show(null);
-  sched.dataset.hov = item ? "1" : "";
+  const row = e.target.closest(".rp-tplmenu.rp-open .rp-tplrow");
+  const act = e.target.closest("[data-tplact]")?.dataset.tplact;
+  const i = row ? row.dataset.tpli : null;
+  const key = `${i}:${act || ""}`;
+  if (sched.dataset.pv === key) return;
+  sched.dataset.pv = key;
+  sched.querySelectorAll(".rp-tplprev").forEach((x) => x.classList.toggle("rp-on", i != null && x.dataset.tpli === i && act !== "default" && act !== "delete"));
+  const on = i != null && act !== "default" && act !== "delete";
+  sched.classList.toggle("rp-previewing", on);
+  sched.classList.toggle("rp-pv-replace", on && act === "replace");
+  sched.classList.toggle("rp-pv-merge", on && act === "merge");
+}
+/* Scrolling over the open Templates menu scrolls the week under it, so a long day can be checked while previewing. */
+function onTplWheel(e) {
+  if (!e.target.closest?.(".rp-tplmenu.rp-open")) return;
+  const body = document.querySelector(`#${PANEL_ID} .rp-sbody`);
+  if (!body) return;
+  e.preventDefault();
+  body.scrollTop += e.deltaY;
 }
 function onPanelResize() {
   const root = document.getElementById(PANEL_ID);
@@ -5687,6 +5710,7 @@ function openPanel(view) {
     root.addEventListener("click", onClick);
     root.addEventListener("mouseover", onTipHover);
     root.addEventListener("mouseover", onTplHover);
+    root.addEventListener("wheel", onTplWheel, { passive: false });
     window.addEventListener("contextmenu", onPanelContextMenu, true);
     root.addEventListener("keydown", onKeydown);
     root.addEventListener("input", onInput);
@@ -7324,13 +7348,11 @@ const CSS = `
 .rp-tb.rp-ghosttb[class*="rp-c-"]{background:transparent;border-color:var(--tbd);opacity:.55}
 /* Template preview: a watercolor wash with a dashed edge, over the week */
 .rp-tplprev{display:none}
-.rp-tplprev.rp-on,.rp-sched:has([data-tpl="replace"]:hover,[data-tpl="merge"]:hover) .rp-tplprev.rp-tplsel{display:contents}
-/* Previewing: this week's blocks fade back. Pointing at Apply hides the ones it would replace (blocks holding tasks
-   stay); pointing at Add keeps them all. */
+.rp-tplprev.rp-on{display:contents}
+/* Previewing: this week's blocks fade back; Apply hides the ones it would replace (blocks holding tasks stay); Add keeps them. */
 .rp-sched.rp-previewing .rp-scol > .rp-tb{opacity:.4}
-.rp-sched:has([data-tpl="replace"]:hover) .rp-scol > .rp-tb:not(.rp-tbfull){opacity:0}
-.rp-sched:has([data-tpl="replace"]:hover) .rp-scol > .rp-tb.rp-tbfull{opacity:.4}
-.rp-sched:has([data-tpl="merge"]:hover) .rp-scol > .rp-tb{opacity:1}
+.rp-sched.rp-pv-replace .rp-scol > .rp-tb:not(.rp-tbfull){opacity:0}
+.rp-sched.rp-pv-merge .rp-scol > .rp-tb{opacity:1}
 .rp-tbprev:not([class*="rp-c-"]){--tbg:#E9EDFA;--tbd:#2D4CC2;--tink:#1F3690}
 .rp-tbprev{position:absolute;left:5px;right:5px;z-index:3;pointer-events:none;box-sizing:border-box;padding:3px 8px;font-size:12px;line-height:1.25;color:var(--tink);overflow:hidden;
   border:1.5px dashed color-mix(in srgb,var(--tbd) 70%,transparent);border-radius:12px 8px 13px 9px / 9px 13px 8px 12px;
@@ -7340,20 +7362,25 @@ const CSS = `
 .rp-tbprev.rp-short{display:flex;gap:6px;align-items:baseline}
 .rp-uchip.rp-tbprev{position:static;display:inline-block;padding:0 8px;margin:1px 2px}
 .rp-tb.rp-tbcopy{opacity:.85;box-shadow:var(--shadow);z-index:6}
-/* Schedule's toolbar: one line; the message at its end gives way first */
+/* Schedule's toolbar: one line; the tip at its end gives way first */
 .rp-schbar{flex-wrap:nowrap}
 .rp-schbar > *{flex-shrink:0}
 .rp-schbar .rp-schmsg{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:12px;color:var(--ink-3)}
-.rp-schmsg b{color:var(--ink-2)}
-.rp-schmsg .rp-link{font-size:12px;margin-left:6px}
 .rp-tplmenu{position:relative;display:inline-flex}
-.rp-tplbtn{min-width:120px;justify-content:space-between;display:inline-flex;gap:8px}
-.rp-tplbtn.rp-dim{color:var(--ink-3);cursor:default}
-.rp-tpllist{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:50;min-width:100%;flex-direction:column;padding:4px;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(28,34,48,.16)}
+.rp-tplbtn{display:inline-flex;gap:6px}
+.rp-tpllist{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:50;min-width:220px;flex-direction:column;padding:4px;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(28,34,48,.16)}
 .rp-tplmenu.rp-open .rp-tpllist{display:flex}
-.rp-tplitem{border:none;background:none;font:inherit;font-size:13px;color:var(--ink);text-align:left;white-space:nowrap;padding:5px 10px;border-radius:6px;cursor:pointer;display:flex;gap:10px;justify-content:space-between}
+.rp-tplrow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:6px;font-size:13px;cursor:default;white-space:nowrap}
+.rp-tplrow:hover{background:var(--accent-soft)}
+.rp-tplname small{color:var(--ink-3);margin-left:6px}
+.rp-tplarr{color:var(--ink-3)}
+.rp-tplsub{display:none;position:absolute;left:100%;top:-5px;margin-left:2px;flex-direction:column;min-width:210px;padding:4px;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(28,34,48,.16)}
+.rp-tplrow:hover .rp-tplsub{display:flex}
+.rp-tplrow:hover::after{content:"";position:absolute;left:100%;top:0;width:8px;height:100%}
+.rp-tplnone{padding:6px 10px;font-size:12.5px;color:var(--ink-3);white-space:normal;width:220px}
+.rp-tplitem{border:none;background:none;font:inherit;font-size:13px;color:var(--ink);text-align:left;white-space:nowrap;padding:5px 10px;border-radius:6px;cursor:pointer;display:flex;gap:10px;justify-content:space-between;align-items:baseline}
 .rp-tplitem:hover{background:var(--accent-soft)}
-.rp-tplitem.rp-on{font-weight:600}
+.rp-tplitem.rp-danger{color:var(--red,#B3261E)}
 .rp-tplitem small{color:var(--ink-3);font-weight:400}
 .rp-uchip[class*="rp-c-"]{background:var(--tbg);color:var(--tink)}
 .rp-section[class*="rp-c-"]{box-shadow:inset 4px 0 0 var(--tbd)}

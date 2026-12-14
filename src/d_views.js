@@ -225,11 +225,6 @@ function viewMonths(snap) {
 /* ---------------------------------------------------------- schedule view */
 
 const PPM = 1; // pixels per minute in the schedule grid
-/* The template picked in Schedule's menu: the one chosen this session, else the default, else the first. */
-function selTemplate(tpls) {
-  const def = setting("defaultTemplate", "");
-  return ui.sched.tpl && tpls.some((x) => x.name === ui.sched.tpl) ? ui.sched.tpl : def || (tpls[0] && tpls[0].name) || "";
-}
 function viewSchedule(snap) {
   const ws = weekStartOf(ui.date);
   const t = today();
@@ -238,27 +233,27 @@ function viewSchedule(snap) {
   const height = (endMin - startMin) * PPM;
   const tpls = getTemplates();
   const def = setting("defaultTemplate", "");
-  const sel = selTemplate(tpls);
-  const prevTpl = tpls.find((x) => x.name === sel);
-  const preview = !!(ui.sched.preview && prevTpl);
-  // Templates are a small menu of their own: pointing at one previews it on the week, clicking picks it.
-  const menu = tpls.length
-    ? `<span class="rp-tplmenu"><button class="rp-pill rp-tiny rp-tplbtn" data-tplmenu>${esc(sel)} <span aria-hidden="true">▾</span></button>
-        <span class="rp-tpllist">${tpls.map((x, i) => `<button class="rp-tplitem ${x.name === sel ? "rp-on" : ""}" data-tplpick="${esc(x.name)}" data-tpli="${i}">${esc(x.name)}${x.name === def ? " <small>★ default</small>" : ""}</button>`).join("")}</span></span>`
-    : `<span class="rp-pill rp-tiny rp-tplbtn rp-dim">No templates yet</span>`;
-  const defTip = "Make this your usual week: every day you haven't planned yet gets these blocks, here and in Days and Today, so you build your schedule once instead of every week. Days in a week you've already set up keep their own blocks.";
-  const tbar = `<div class="rp-schbar">
-      <span class="rp-colhead rp-inline">Templates</span>${menu}
-      <button class="rp-pill rp-tiny" data-tpl="replace" ${tpls.length ? "" : "disabled"} title="Put the template on this week instead of its blocks (blocks that hold tasks stay)">Apply to week</button>
-      <button class="rp-pill rp-tiny" data-tpl="merge" ${tpls.length ? "" : "disabled"} title="Add the template's blocks, keeping this week's">Add to week</button>
-      <button class="rp-pill rp-tiny" data-tpl="default" ${tpls.length ? "" : "disabled"} title="${esc(defTip)}">${sel && sel === def ? "★ Default" : "Make default"}</button>
-      <span class="rp-vsep"></span>
+  // Templates: a menu, each with Apply to week, Add to week, Make default and Delete beside it. Pointing at Apply or Add
+  // draws the template over the week (a faint dashed wash) until you move off.
+  const defTip = "Make this your usual week: every day you haven't planned yet gets these blocks, so you build your schedule once instead of every week. Days you've already set up keep their own blocks.";
+  const rows = tpls
+    .map(
+      (x, i) => `<span class="rp-tplrow" data-tpli="${i}"><span class="rp-tplname">${esc(x.name)}${x.name === def ? " <small>★ default</small>" : ""}</span><span class="rp-tplarr" aria-hidden="true">›</span>
+        <span class="rp-tplsub">
+          <button class="rp-tplitem" data-tplact="replace" data-tplname="${esc(x.name)}" data-tpli="${i}">Apply to week<small>replaces empty blocks</small></button>
+          <button class="rp-tplitem" data-tplact="merge" data-tplname="${esc(x.name)}" data-tpli="${i}">Add to week<small>keeps this week's</small></button>
+          <button class="rp-tplitem" data-tplact="default" data-tplname="${esc(x.name)}" title="${esc(defTip)}">${x.name === def ? "★ Default · click to unset" : "Make default"}</button>
+          <button class="rp-tplitem rp-danger" data-tplact="delete" data-tplname="${esc(x.name)}">Delete…</button>
+        </span></span>`
+    )
+    .join("");
+  const menu = `<span class="rp-tplmenu"><button class="rp-pill rp-tiny rp-tplbtn" data-tplmenu>Templates <span aria-hidden="true">▾</span></button>
+      <span class="rp-tpllist">${rows || `<span class="rp-tplnone">No templates yet. Draw a week, then <b>Save week as template…</b></span>`}</span></span>`;
+  const tbar = `<div class="rp-schbar">${menu}
       <button class="rp-pill rp-tiny" data-tpl="save">Save week as template…</button>
       <button class="rp-pill rp-tiny" data-tpl="clear" title="Remove this week's blocks that hold no tasks">Clear week</button>
       ${ADDONS.schedBar.map((f) => f(ws)).join("")}
-      ${preview
-        ? `<span class="rp-schmsg">Previewing <b data-prevname>${esc(prevTpl.name)}</b> · nothing changes until you apply it <button class="rp-link" data-tpl="unpreview">Hide preview</button></span>`
-        : `<span class="rp-schmsg" title="Drag in the grid to add a block. Drag a block to move it, hold ⌥ Option (Alt) to copy it, drag its bottom edge to resize, click to edit.">Drag to add a block · ⌥ drag to copy one</span>`}
+      <span class="rp-schmsg" title="Drag in an empty spot to add a block, drag a block to move it, drag its bottom edge to resize it, hold ⌥ Option (Alt) while dragging to copy it, click to edit.">Drag to add, move or resize a block · ⌥ drag to copy one</span>
     </div>`;
   let heads = "";
   let untimed = "";
@@ -279,10 +274,9 @@ function viewSchedule(snap) {
     const dueHere = showDue() ? dueByDay(snap)[ymd(d)] : null;
     // Add-ons can draw on a day: things at a time in its column, things with no time in the No time row.
     const extra = ADDONS.schedDay.map((f) => f(d, { startMin, endMin, ppm: PPM }) || {});
-    // Every template's blocks are drawn, hidden: the one picked (or pointed at in the menu) shows as a dashed wash.
+    // Every template's blocks are drawn, hidden; pointing at one in the Templates menu shows it as a dashed wash.
     const prevLayers = tpls.map((tp, ti) => {
       const prev = (templateDay(tp, d) || []).map((l) => parseBlock(l));
-      const on = tp.name === sel ? `rp-tplsel ${preview ? "rp-on" : ""}` : "";
       const col = prev
         .filter((g) => g.start != null)
         .map((g) => {
@@ -292,7 +286,7 @@ function viewSchedule(snap) {
         })
         .join("");
       const unt = prev.filter((g) => g.start == null).map((g) => `<span class="rp-uchip rp-tbprev ${colorCls(g.name)}">${esc(g.name)}</span>`).join("");
-      return { col: col && `<div class="rp-tplprev ${on}" data-tpli="${ti}">${col}</div>`, unt: unt && `<span class="rp-tplprev ${on}" data-tpli="${ti}">${unt}</span>` };
+      return { col: col && `<div class="rp-tplprev" data-tpli="${ti}">${col}</div>`, unt: unt && `<span class="rp-tplprev" data-tpli="${ti}">${unt}</span>` };
     });
     const prevCol = prevLayers.map((x) => x.col).join("");
     const prevUntimed = prevLayers.map((x) => x.unt).join("");
@@ -313,7 +307,8 @@ function viewSchedule(snap) {
   let hours = "";
   for (let h = dayStartHour(); h < dayEndHour(); h++) hours += `<div class="rp-hour" style="height:${60 * PPM}px"><span>${hourLabel(h)}</span></div>`;
   const starter = starterWeekCard(tpls, def);
-  return `<div class="rp-single rp-sched ${preview ? "rp-previewing" : ""}">${tbar}${starter}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
+  const ghostNote = !def && !starter ? `<div class="rp-schnote">Days with no blocks show your default sections (${esc(setting("defaultSections", "Anytime"))}) in the other views. Make a template the default to use it instead.</div>` : "";
+  return `<div class="rp-single rp-sched">${tbar}${starter}${ghostNote}${weekBudget(ws, snap)}<div class="rp-sdaypick">${pick}</div>
     <div class="rp-sgrid-head" style="${scols}"><div class="rp-sgut"></div>${heads}</div>
     <div class="rp-sgrid-head rp-untimed" style="${scols}"><div class="rp-sgut"><span>No time</span></div>${untimed}</div>
     <div class="rp-scroll rp-sbody" data-scroll="sched"><div class="rp-sgrid" style="height:${height}px;${scols}"><div class="rp-sgut rp-hours">${hours}</div>${cols}</div></div>
@@ -382,7 +377,7 @@ function editBlockModal(sec) {
        <button class="rp-swatch ${colorFor(sec.name) ? "" : "rp-on"}" data-color="" title="No color">∅</button>
        ${BLOCK_COLORS.map((c) => `<button class="rp-swatch rp-c-${c} ${colorFor(sec.name) === c ? "rp-on" : ""}" data-color="${c}" title="${c}"></button>`).join("")}</div>
      <div class="rp-hint">The color goes with the name, so every block called this gets it.</div>
-     <div class="rp-row">${sec.isNew ? "" : `<button data-v="delete" class="rp-danger">Delete${n ? ` (and unplan ${n} task${n > 1 ? "s" : ""})` : ""}</button>`}<span style="flex:1"></span><button data-v="cancel">Cancel</button><button class="rp-primary" data-v="save">Save</button></div>`,
+     <div class="rp-row">${sec.isNew ? "" : `<button data-v="delete" class="rp-danger">Delete</button>${n ? `<span class="rp-hint">Its ${n} task${n > 1 ? "s stay" : " stays"} planned for the day.</span>` : ""}`}<span style="flex:1"></span><button data-v="cancel">Cancel</button><button class="rp-primary" data-v="save">Save</button></div>`,
     (bg, done) => {
       const get = (f) => bg.querySelector(`[data-f="${f}"]`).value;
       const toMin = (v) => (v ? +v.split(":")[0] * 60 + +v.split(":")[1] : null);

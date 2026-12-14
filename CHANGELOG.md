@@ -3,9 +3,10 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
-- Schedule: templates are a small menu: pointing at one draws it over the week as a faint dashed watercolor wash in each block's colors, and clicking it keeps the preview until you apply it or Hide preview. Pointing at Apply to week also hides the blocks it would replace (blocks holding tasks stay); pointing at Add to week keeps them all.
+- Schedule: Templates is a menu. Each template has Apply to week, Add to week, Make default and Delete… beside it. Pointing at Apply or Add draws the template over the week as a faint dashed watercolor wash in each block's colors (Apply also hides the blocks it would replace; blocks holding tasks stay), and moving off takes it away; scrolling over the menu scrolls the week under it. Clicking applies at once (undo brings the week back). Delete asks first; weeks it was applied to keep their blocks.
+- Schedule: deleting a time block keeps its tasks planned for that day, in the day's untimed section (Anytime, or your first default section), instead of unplanning them.
 - Schedule: hold ⌥ Option (Alt) and drag a time block to copy it to another day or time; the original stays put. Hovering a block says so.
-- Schedule: the toolbar is one line, with the drag tips (or what's being previewed) at its end, so the grid starts higher. What a default template does is in Make default's tooltip: every day you haven't planned yet gets its blocks, so you build your week once.
+- Schedule: the toolbar is one line, ending with the drag tips. Make default's tooltip says what a default template does: every day you haven't planned yet gets its blocks, so you build your week once.
 - Settings: Welcome page › Show it next time, which says the welcome opens on Today the next time you open the planner.
 
 ## v0.7.13 (Dec 14, 2026), current

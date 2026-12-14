@@ -211,7 +211,7 @@ async function onClick(e) {
   }
   if (!t.closest(".rp-tplmenu")) document.querySelectorAll(`#${PANEL_ID} .rp-tplmenu.rp-open`).forEach((m) => m.classList.remove("rp-open"));
   if ((el = closestData(t, "tplmenu"))) return el.parentElement.classList.toggle("rp-open");
-  if ((el = closestData(t, "tplpick"))) return ((ui.sched.tpl = el.dataset.tplpick), (ui.sched.preview = true), render());
+  if ((el = closestData(t, "tplact"))) return onTemplate(el.dataset.tplact, el.dataset.tplname);
   if ((el = closestData(t, "tpl"))) return onTemplate(el.dataset.tpl);
   if ((el = closestData(t, "proc"))) return onProc(el.dataset.proc);
   if ((el = closestData(t, "bgoal"))) return editBlockGoal(el.dataset.bgoal);
@@ -455,17 +455,15 @@ async function onBulk(kind) {
   }
 }
 
-async function onTemplate(kind) {
+async function onTemplate(kind, name) {
   const ws = weekStartOf(ui.date);
   const tpls = getTemplates();
-  const sel = selTemplate(tpls);
-  const tpl = tpls.find((x) => x.name === sel);
+  const tpl = tpls.find((x) => x.name === name);
   if (kind === "save") {
-    const name = await promptBox("Save this week as a template", "e.g. Default week, Conference week", sel || "");
-    if (!name) return;
-    if (tpls.some((x) => x.name === name) && !(await confirmBox(`Replace the template "${name}"?`, "Replace"))) return;
-    ui.sched.tpl = name;
-    return act(() => saveTemplate(name, ws, snapshot()));
+    const nm = await promptBox("Save this week as a template", "e.g. Default week, Conference week", "");
+    if (!nm) return;
+    if (tpls.some((x) => x.name === nm) && !(await confirmBox(`Replace the template "${nm}"?`, "Replace"))) return;
+    return act(() => saveTemplate(nm, ws, snapshot()));
   }
   if (kind === "clear") {
     if (!(await confirmBox("Remove this week's time blocks that hold no tasks?", "Clear"))) return;
@@ -474,15 +472,18 @@ async function onTemplate(kind) {
       for (let i = 0; i < 7; i++) for (const s of plans[ymd(addDays(ws, i))]?.sections || []) if (!s.entries.length) await deleteBlock(s.uid);
     });
   }
-  if (kind === "unpreview") return ((ui.sched.preview = false), render());
   if (!tpl) return;
   if (kind === "default") {
     extAPI.settings.set("defaultTemplate", setting("defaultTemplate", "") === tpl.name ? "" : tpl.name);
     return render();
   }
-  if (kind === "replace" && !(await confirmBox(`Apply "${tpl.name}" to this week? Blocks that hold tasks are kept.`, "Apply"))) return;
-  ui.sched.preview = false;
-  return act(() => loadTemplate(tpl, ws, kind === "replace" ? "replace" : "merge"), "apply template");
+  if (kind === "delete") {
+    if (!(await confirmBox(`Delete the template "${tpl.name}"? Weeks it was applied to keep their blocks.`, "Delete"))) return;
+    if (setting("defaultTemplate", "") === tpl.name) extAPI.settings.set("defaultTemplate", "");
+    return act(() => deleteBlock(tpl.uid), "delete template");
+  }
+  // What it does was just shown on the week while you pointed at it, so it applies at once (and undoes).
+  return act(() => loadTemplate(tpl, ws, kind === "replace" ? "replace" : "merge"), kind === "replace" ? "apply template" : "add template");
 }
 
 async function editBlockGoal(name) {
@@ -511,7 +512,7 @@ async function editTimeBlock(uid, date) {
   if (!sec) return;
   const r = await editBlockModal(sec);
   if (r === undefined) return;
-  if (r === "delete") return act(() => deleteBlock(uid), "delete time block");
+  if (r === "delete") return act(() => deleteTimeBlock(date, sec), "delete time block");
   if (r.color !== undefined) setColorFor(r.name, r.color);
   return act(() => updateTimeBlock(uid, date, date, r.start, r.end, r.name), "edit time block");
 }
@@ -904,19 +905,30 @@ function millerKey(e) {
 /* Master list keys, caught at the window (like Process mode) so they work wherever focus is and before Roam takes them:
  * arrows move, N adds a task, P a project, I a milestone, C a category, in whatever you're looking at. */
 /* Today: N (or "+ Task") jumps to the add-a-task box at the top. */
-/* Schedule's template menu: pointing at a template shows it on the week; leaving the list goes back to what's picked. */
+/* Schedule's Templates menu: pointing at Apply to week or Add to week (or a template's name) draws that template over
+   the week; Apply also hides the blocks it would replace. Moving off the menu takes the preview away. */
 function onTplHover(e) {
   const sched = e.target.closest?.(".rp-sched");
   if (!sched) return;
-  const item = e.target.closest(".rp-tplitem");
-  const inMenu = e.target.closest(".rp-tplmenu.rp-open");
-  const show = (i) => {
-    sched.querySelectorAll(".rp-tplprev").forEach((x) => x.classList.toggle("rp-on", i == null ? x.classList.contains("rp-tplsel") && !!ui.sched.preview : x.dataset.tpli === i));
-    sched.classList.toggle("rp-previewing", i != null || !!ui.sched.preview);
-  };
-  if (item) show(item.dataset.tpli);
-  else if (!inMenu && sched.dataset.hov) show(null);
-  sched.dataset.hov = item ? "1" : "";
+  const row = e.target.closest(".rp-tplmenu.rp-open .rp-tplrow");
+  const act = e.target.closest("[data-tplact]")?.dataset.tplact;
+  const i = row ? row.dataset.tpli : null;
+  const key = `${i}:${act || ""}`;
+  if (sched.dataset.pv === key) return;
+  sched.dataset.pv = key;
+  sched.querySelectorAll(".rp-tplprev").forEach((x) => x.classList.toggle("rp-on", i != null && x.dataset.tpli === i && act !== "default" && act !== "delete"));
+  const on = i != null && act !== "default" && act !== "delete";
+  sched.classList.toggle("rp-previewing", on);
+  sched.classList.toggle("rp-pv-replace", on && act === "replace");
+  sched.classList.toggle("rp-pv-merge", on && act === "merge");
+}
+/* Scrolling over the open Templates menu scrolls the week under it, so a long day can be checked while previewing. */
+function onTplWheel(e) {
+  if (!e.target.closest?.(".rp-tplmenu.rp-open")) return;
+  const body = document.querySelector(`#${PANEL_ID} .rp-sbody`);
+  if (!body) return;
+  e.preventDefault();
+  body.scrollTop += e.deltaY;
 }
 function onPanelResize() {
   const root = document.getElementById(PANEL_ID);
@@ -1351,6 +1363,7 @@ function openPanel(view) {
     root.addEventListener("click", onClick);
     root.addEventListener("mouseover", onTipHover);
     root.addEventListener("mouseover", onTplHover);
+    root.addEventListener("wheel", onTplWheel, { passive: false });
     window.addEventListener("contextmenu", onPanelContextMenu, true);
     root.addEventListener("keydown", onKeydown);
     root.addEventListener("input", onInput);

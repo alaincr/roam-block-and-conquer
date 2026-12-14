@@ -564,6 +564,22 @@ async function reorderSections(date) {
   if (want.every((s, i) => s.uid === have[i].uid)) return;
   for (let i = 0; i < want.length; i++) await moveBlock(want[i].uid, plan.planUid, i);
 }
+/* Delete a time block, but not its plans: its tasks stay planned for the day, in the day's untimed section
+   (the first one, or the first of your default sections, made if needed). */
+async function deleteTimeBlock(date, sec) {
+  if (sec.entries.length) {
+    const plan = getDayPlans()[ymd(date)];
+    let to = plan.sections.find((s) => s.uid !== sec.uid && s.start == null);
+    if (!to) {
+      const label = String(setting("defaultSections", "Anytime")).split(",").map((x) => x.trim()).filter(Boolean)[0] || "Anytime";
+      await createSection(plan.planUid, label);
+      to = getDayPlans()[ymd(date)].sections.find((s) => s.label === label && s.start == null);
+    }
+    for (const e of sec.entries) await moveBlock(e.uid, to.uid, "last");
+  }
+  await deleteBlock(sec.uid);
+  await reorderSections(date);
+}
 async function createTimeBlock(date, start, end, name) {
   const plan = await ensureDayPlan(date, { empty: true });
   await createSection(plan.planUid, blockLabel(start, end, name || "Block"));
