@@ -144,6 +144,7 @@ const CSS = `
 .rp-crumbgroup > .rp-card{padding-top:2px;padding-bottom:2px}
 .rp-hascrumb{flex-wrap:wrap;row-gap:0;align-content:flex-start}
 .rp-hascrumb > .rp-crumbs{flex:0 0 100%;box-sizing:border-box;padding-left:24px;height:15px;margin-bottom:1px}
+.rp-proj > .rp-pcrumbs{display:block;font-size:11px;line-height:15px;margin:0;padding:4px 10px 0 32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp-text{overflow-wrap:anywhere;hyphens:auto;min-width:0}
 .rp-compact .rp-text{font-size:13px}
 .rp-card.rp-done .rp-text{text-decoration:line-through;text-decoration-color:var(--ink-3);color:var(--ink-3)}

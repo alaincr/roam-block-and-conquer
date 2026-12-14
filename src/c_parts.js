@@ -143,6 +143,15 @@ function crumbPath(task, snap) {
   if (!path.length) path.push(n.label);
   return path;
 }
+/* Above a planned project or milestone: what it sits under. Full path shows every level; Project shows a milestone's
+   project (a project's own name is already its card's title). */
+function nodeCrumbPath(node) {
+  const mode = setting("breadcrumbs", "Off");
+  if (mode === "Off" || !node) return null;
+  const path = [];
+  for (let x = node.parent; x; x = x.parent) if (mode === "Full path" || x.type !== "category") path.unshift(x.label);
+  return path.length ? path : null;
+}
 function crumbsFor(task, snap) {
   const path = crumbPath(task, snap);
   if (!path) return "";
@@ -160,9 +169,10 @@ function projectCard(title, snap, opts = {}) {
   const body = open
     ? `<div class="rp-pbody">${tasks.map((t) => card(t.uid, snap, { compact: true, actions: opts.taskActions || ["open"], chip: opts.chipFor ? opts.chipFor(t) : "", dim: opts.dimTask ? opts.dimTask(t.uid) : false })).join("") || `<div class="rp-empty">No open tasks.</div>`}</div>`
     : "";
+  const npath = opts.kind === "pool" || opts.kind === "day" ? nodeCrumbPath(node) : null;
   return `<div class="rp-proj ${open ? "rp-open" : ""} ${opts.dim ? "rp-dim" : ""}" draggable="true" data-project="${esc(title)}" data-entry="${esc(e ? e.uid : "")}"
       data-kind="${esc(opts.kind || "")}" data-pool="${esc(opts.poolTitle || "")}">
-    <div class="rp-phead">${opts.expand === undefined ? `<button class="rp-tog" data-toggleopen="${esc(key)}" data-isopen="${open ? 1 : ""}" title="Show tasks">${ICON.chev}</button>` : ""}
+    ${npath ? `<div class="rp-crumbs rp-pcrumbs" title="${esc(npath.join(" › "))}">${npath.map(esc).join("<i>›</i>")}</div>` : ""}<div class="rp-phead">${opts.expand === undefined ? `<button class="rp-tog" data-toggleopen="${esc(key)}" data-isopen="${open ? 1 : ""}" title="Show tasks">${ICON.chev}</button>` : ""}
       ${node ? nodeIco(node) : ICON.flag}<span class="rp-plabel">${esc(node ? node.label : title)}</span>${node ? nodeDueChip(node) : ""}${e && e.hours ? `<span class="rp-chip rp-est" title="Hours set aside for it in this plan">~${fmtMin(e.hours)}</span>` : ""}<span class="rp-count">${tasks.length}</span>
       ${e ? `<span class="rp-pacts"><button class="rp-act rp-iact" data-act="nodectx" data-node="${esc(node ? node.uid : "")}" title="Context" aria-label="Context">${ICON.outline}</button>${node ? `<button class="rp-act rp-iact rp-kebab" data-act="nodemenu" data-node="${esc(node.uid)}" title="Type, color, icon, goal, due date" aria-label="Type, color, icon, goal, due date">${ICON.dots}</button>` : ""}${ibtn("remove", "x", "Remove from this plan")}</span>` : ""}</div>
     ${body}</div>`;

@@ -3,6 +3,7 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
+- Breadcrumbs: planned projects and milestones get one too, not only tasks. With Full path a project shows its category and a milestone its category › project; with Project, a milestone shows its project.
 - Projects and milestones on plans: the ⋯ menu and context buttons work again when you click their icon (they read the project from the icon, which doesn't carry it, so nothing opened).
 - Breadcrumbs: a task filed straight under a category, with no project, shows its category instead of no breadcrumb at all.
 - Deleting a task: the confirm adds Keep block, remove to-do, which takes the {{[[TODO]]}} off and the task off its plans (tracked time stays as a record) but leaves the block, its text and anything under it where they are. Delete is still the default (Enter picks it).
