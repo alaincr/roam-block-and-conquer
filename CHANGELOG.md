@@ -2,7 +2,7 @@
 
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
-## Unreleased
+## v0.7.14 (Dec 14, 2026), current
 - Dark mode reads better on ordinary external monitors, keeping its glassy look: muted text (dates, estimates, breadcrumbs, hints) goes from 3.9:1 to 5.6:1 contrast and secondary text to 9:1, borders and day lines are a hair stronger, and faded cards fade less. The autocomplete menu and the due pill in the new-task box now follow dark mode too.
 - Breadcrumbs: planned projects and milestones get one too, not only tasks. With Full path a project shows its category and a milestone its category › project; with Project, a milestone shows its project.
 - Projects and milestones on plans: the ⋯ menu and context buttons work again when you click their icon (they read the project from the icon, which doesn't carry it, so nothing opened).
@@ -14,7 +14,7 @@ Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0
 - Schedule: the toolbar is one line; under it, one line says what days without blocks show (until a template is the default) and the drag tips: drag to add, move or resize a block, ⌥ drag to duplicate. Apply and Add say you can scroll to see the rest of the week. Make default's tooltip says what a default template does: every day you haven't planned yet gets its blocks, so you build your week once.
 - Settings: Welcome page › Show it next time, which says the welcome opens on Today the next time you open the planner.
 
-## v0.7.13 (Dec 14, 2026), current
+## v0.7.13 (Dec 14, 2026)
 - New-task box: the line under the due, + and ~ lists reads as one action: choose with the arrows, then Enter, Tab or Space to set it. Space picks once you've moved with the arrows, or when what you typed (3d, next wed, 20m) is the highlighted choice; otherwise it's just a space.
 - First run: the welcome and the Getting started pill are for new graphs only. A graph that already has projects and plans when it's first opened with this version counts as set up; Settings › Show the welcome still brings the welcome back.
 - New-task box: the +plan hint goes once anything is planned (you can still add a week or month alongside a day; the hint just stops asking).
