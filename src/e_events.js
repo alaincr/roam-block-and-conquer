@@ -1702,7 +1702,6 @@ function tkRow(el) {
     .filter((h) => {
       const k = HINT_KIND[h[0]];
       if (k === "tag" || k === "person") return true; // there can be more than one
-      if (k === "plan") return toks.filter((t) => t.kind === "plan").length < 3;
       return h && !used.has(k);
     });
   row.innerHTML =
