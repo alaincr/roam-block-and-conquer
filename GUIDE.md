@@ -28,6 +28,16 @@ Start in the **Master list**. It's every open `{{[[TODO]]}}` in your graph, in c
 
 ---
 
+**Add a task anywhere** (in the Master list, Today, or a week or month) and the grey hint shows what you can type along with it. Each symbol opens a menu, worked with the arrows and Enter or the mouse:
+
+- `/` puts it in a project or milestone: categories, projects and milestones as columns (→ opens, ← goes back), or type a few letters to search.
+- `#` a tag, and `@` a person (with Collaboration on).
+- `~` an estimate (15m to 2h; the one you give most often is marked).
+- `due ` a deadline: today, the days ahead, next week, end of month, or Pick a date.
+- `+` a plan, in the Master list and Today: today, tomorrow, this or next week, this or next month, or Pick a date (type `+cal` to jump there). In its calendar, arrows move, Enter plans the day, W the week and M the month; pointing at a week number highlights the week. In Today, a + plan replaces planning it for today.
+
+You can also type them out: `~45m`, `due fri`, `due 12/23`, `+tomorrow`, `+next-week`.
+
 ## Plan your month
 
 **Months** shows twelve months at a glance, each with a small calendar and the due dates that fall in it. Drag projects, milestones or single tasks from the sidebar into the months you'll work on them. Finished tasks don't show; a switch under the sidebar hides finished projects and milestones too. That's your month plan: what you're taking on, not yet when.

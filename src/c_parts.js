@@ -262,7 +262,7 @@ function sectionZones(date, snap, compact) {
           card(e.taskUid, snap, { entry: e, kind: "day", timer: !compact, compact, actions: compact ? "plan" : ["tomorrow", "remove", "open"] })
         )
         .join("") +
-        (compact ? "" : `<input class="rp-add rp-secadd" data-day="${ymd(date)}" data-sec="${esc(s.label)}" placeholder="+ Add a task">`);
+        (compact ? "" : `<input class="rp-add rp-secadd" data-day="${ymd(date)}" data-sec="${esc(s.label)}" placeholder="${esc(taskHint("+ Add a task", { short: true }))}">`);
       const mins = s.entries.reduce((n, e) => n + (e.minutes || 0), 0);
       const est = estimateLoad(s.entries, snap);
       const len = s.start != null ? s.end - s.start : null;
@@ -654,7 +654,7 @@ function planPicker(uid, snap, node = null) {
 function addFooter(col, key) {
   if (ui.adding && ui.adding.col === col) {
     const ph = { task: "New task…", project: "New project…", milestone: "New milestone…", category: "New category…" }[ui.adding.kind];
-    return `<div class="rp-mfoot"><input class="rp-madd" data-addkind="${ui.adding.kind}" data-addkey="${esc(key || "")}" placeholder="${ph} (Enter)"></div>`;
+    return `<div class="rp-mfoot"><input class="rp-madd" data-addkind="${ui.adding.kind}" data-addkey="${esc(key || "")}" placeholder="${esc(ui.adding.kind === "task" ? taskHint("New task", { plan: true, short: true }) : `${ph} (Enter)`)}"></div>`;
   }
   const keyOf = { task: "N", project: "P", milestone: "I", category: "C" };
   const b = (kind, icon, label) =>

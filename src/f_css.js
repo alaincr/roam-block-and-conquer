@@ -87,6 +87,20 @@ const CSS = `
 .rp-acitem.rp-on{background:var(--accent-soft)}
 .rp-acitem .rp-tagchip{margin-left:0;cursor:pointer}
 .rp-acitem small{margin-left:auto;color:var(--ink-3);font-size:11px}
+.rp-ac.rp-acwide{max-width:none}
+.rp-achead{font-size:11.5px;color:var(--ink-3);padding:4px 8px 6px;border-bottom:1px solid var(--rule);margin:-4px -4px 4px;white-space:nowrap}
+.rp-achead b{color:var(--ink);font-weight:700;margin-right:2px}
+.rp-acfoot{font-size:11px;color:var(--ink-3);padding:6px 8px 2px;border-top:1px solid var(--rule);margin:4px -4px 0;white-space:nowrap}
+.rp-acfoot .rp-key{margin:0 1px}
+.rp-acsep{height:1px;background:var(--rule);margin:3px 6px}
+.rp-accols{display:flex;align-items:flex-start}
+.rp-accol{display:flex;flex-direction:column;width:180px;padding-right:4px}
+.rp-accol + .rp-accol{border-left:1px solid var(--rule);padding-left:4px}
+.rp-acitem .rp-aclab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-acitem.rp-path{background:var(--chip-hover)}
+.rp-ac .rp-accal{padding:2px 4px;border:none;background:none;box-shadow:none;margin:0 auto}
+.rp-accal .rp-pcrow button.rp-accur{background:var(--ink);color:var(--paper)}
+.rp-pcrow.rp-pcnowk{grid-template-columns:repeat(7,26px)}
 .rp-tagchip{display:inline-flex;align-items:center;gap:3px;font:inherit;font-size:11.5px;font-weight:500;line-height:18px;padding:0 7px;margin-left:5px;border:none;border-radius:999px;background:var(--tbg);color:var(--tink);vertical-align:1px;cursor:pointer;white-space:nowrap}
 .rp-tagchip:hover{box-shadow:inset 0 0 0 1px var(--tbd)}
 .rp-tagico{font-size:11px;line-height:1}
