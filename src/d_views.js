@@ -808,7 +808,7 @@ function headerHtml(snap) {
   return `<header class="rp-header">
     <div class="rp-hrow">
       <div class="rp-titles"><div class="rp-brand">${esc(APP)}</div><h1 class="rp-big" id="rp-big">${headerTitle()}</h1></div>
-      ${running}
+      ${running}${gettingStartedPill(snap)}
     </div>
     <div class="rp-controls">
       <div class="rp-seg rp-viewtabs">${tab("master", "Master list")}${tab("months", "Months")}${tab("weeks", "Weeks")}${tab("schedule", "Schedule")}${tab("days", "Days")}${tab("day", "Today")}</div>
@@ -817,7 +817,6 @@ function headerHtml(snap) {
       ${["weeks", "months", "schedule", "days"].includes(v) ? `<button class="rp-pill ${showDue() ? "rp-dueon" : ""}" data-act-global="toggledue" title="Show due dates of tasks, projects and milestones on the calendar">◆<span class="rp-tl"> Due dates</span></button>` : ""}
       <span class="rp-cspace"></span>
       ${ADDONS.toolbar.map((f) => f(v)).join("")}
-      ${gettingStartedPill(snap)}
       <button class="rp-pill rp-icon" data-act-global="keys" title="Shortcuts and the Guide (?)">?</button>
       <button class="rp-pill rp-statsbtn ${v === "stats" ? "rp-primary" : ""}" data-view="stats" title="Stats: where your time went">${ICON.pie}<span class="rp-tl"> Stats</span></button>
       <button class="rp-pill rp-undo" data-act-global="undo" ${undoStack.length ? "" : "disabled"} title="${undoStack.length ? `Undo ${esc(undoStack[undoStack.length - 1].label)} (⌘Z)` : "Nothing to undo"}">↶<span class="rp-tl"> Undo</span></button>
@@ -825,6 +824,19 @@ function headerHtml(snap) {
       <button class="rp-pill rp-icon" data-act-global="close" title="Close (Esc)">✕</button>
     </div>
   </header>`;
+}
+
+/* The header row never wraps or squeezes its buttons: when it runs out of room, labels give way in steps
+   (first the words next to icons, then the longer names, then the padding; on a narrow window, a second row), so nothing overlaps and the view tabs never move. */
+function fitHeader(root) {
+  const c = root.querySelector(".rp-controls");
+  if (!c) return;
+  const steps = ["rp-tight1", "rp-tight2", "rp-tight3", "rp-tight4"];
+  c.classList.remove(...steps);
+  for (const k of steps) {
+    if (c.scrollWidth <= c.clientWidth + 1) return;
+    c.classList.add(k);
+  }
 }
 
 /* While a weeks calendar scrolls: the month plan bar follows the month in view, and on Weeks, so does the title. */
@@ -893,6 +905,7 @@ function render() {
     }
   }
   trackMonth(root);
+  fitHeader(root);
   if (ui.view === "schedule" && !scroll.sched) {
     const sb = root.querySelector('[data-scroll="sched"]');
     if (sb) sb.scrollTop = Math.max(0, (8 - dayStartHour()) * 60 * PPM);
@@ -1020,7 +1033,7 @@ function viewWelcome(snap) {
       <div><b>What it writes, and where</b><br>Plans go on year pages like ${p(yearTitle(today().getFullYear()))}. Setup lives on ${p(projectsTitle())} and, if you use them, ${p(`${prefix()}/Tags`)} and ${p(`${prefix()}/People`)}. Your tasks are never moved.</div>
       <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar${TEST ? "" : ", or ⌘⇧P (Ctrl+Shift+P on Windows)"}.</div>
     </div>
-    <div class="rp-wfoot"><button class="rp-pill" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
+    <div class="rp-wfoot"><button class="rp-pill rp-wskip" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
   </div></div>`;
 }
 
@@ -1170,5 +1183,5 @@ function gettingStartedPill(snap) {
   if (!setting("welcomeDone", false) || ui.view === "process") return "";
   const st = welcomeSteps(snap).filter((x) => !x.optional);
   const done = st.filter((x) => x.done).length;
-  return done < st.length ? `<button class="rp-pill" data-act-global="welcome:show" title="Show the welcome and its setup steps">Getting started ${done}/${st.length}</button>` : "";
+  return done < st.length ? `<button class="rp-pill" data-act-global="welcome:show" title="Getting started: show the welcome and its setup steps">Getting started ${done}/${st.length}</button>` : "";
 }

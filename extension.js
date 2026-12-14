@@ -3896,7 +3896,7 @@ function headerHtml(snap) {
   return `<header class="rp-header">
     <div class="rp-hrow">
       <div class="rp-titles"><div class="rp-brand">${esc(APP)}</div><h1 class="rp-big" id="rp-big">${headerTitle()}</h1></div>
-      ${running}
+      ${running}${gettingStartedPill(snap)}
     </div>
     <div class="rp-controls">
       <div class="rp-seg rp-viewtabs">${tab("master", "Master list")}${tab("months", "Months")}${tab("weeks", "Weeks")}${tab("schedule", "Schedule")}${tab("days", "Days")}${tab("day", "Today")}</div>
@@ -3905,7 +3905,6 @@ function headerHtml(snap) {
       ${["weeks", "months", "schedule", "days"].includes(v) ? `<button class="rp-pill ${showDue() ? "rp-dueon" : ""}" data-act-global="toggledue" title="Show due dates of tasks, projects and milestones on the calendar">◆<span class="rp-tl"> Due dates</span></button>` : ""}
       <span class="rp-cspace"></span>
       ${ADDONS.toolbar.map((f) => f(v)).join("")}
-      ${gettingStartedPill(snap)}
       <button class="rp-pill rp-icon" data-act-global="keys" title="Shortcuts and the Guide (?)">?</button>
       <button class="rp-pill rp-statsbtn ${v === "stats" ? "rp-primary" : ""}" data-view="stats" title="Stats: where your time went">${ICON.pie}<span class="rp-tl"> Stats</span></button>
       <button class="rp-pill rp-undo" data-act-global="undo" ${undoStack.length ? "" : "disabled"} title="${undoStack.length ? `Undo ${esc(undoStack[undoStack.length - 1].label)} (⌘Z)` : "Nothing to undo"}">↶<span class="rp-tl"> Undo</span></button>
@@ -3913,6 +3912,19 @@ function headerHtml(snap) {
       <button class="rp-pill rp-icon" data-act-global="close" title="Close (Esc)">✕</button>
     </div>
   </header>`;
+}
+
+/* The header row never wraps or squeezes its buttons: when it runs out of room, labels give way in steps
+   (first the words next to icons, then the longer names, then the padding; on a narrow window, a second row), so nothing overlaps and the view tabs never move. */
+function fitHeader(root) {
+  const c = root.querySelector(".rp-controls");
+  if (!c) return;
+  const steps = ["rp-tight1", "rp-tight2", "rp-tight3", "rp-tight4"];
+  c.classList.remove(...steps);
+  for (const k of steps) {
+    if (c.scrollWidth <= c.clientWidth + 1) return;
+    c.classList.add(k);
+  }
 }
 
 /* While a weeks calendar scrolls: the month plan bar follows the month in view, and on Weeks, so does the title. */
@@ -3981,6 +3993,7 @@ function render() {
     }
   }
   trackMonth(root);
+  fitHeader(root);
   if (ui.view === "schedule" && !scroll.sched) {
     const sb = root.querySelector('[data-scroll="sched"]');
     if (sb) sb.scrollTop = Math.max(0, (8 - dayStartHour()) * 60 * PPM);
@@ -4108,7 +4121,7 @@ function viewWelcome(snap) {
       <div><b>What it writes, and where</b><br>Plans go on year pages like ${p(yearTitle(today().getFullYear()))}. Setup lives on ${p(projectsTitle())} and, if you use them, ${p(`${prefix()}/Tags`)} and ${p(`${prefix()}/People`)}. Your tasks are never moved.</div>
       <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar${TEST ? "" : ", or ⌘⇧P (Ctrl+Shift+P on Windows)"}.</div>
     </div>
-    <div class="rp-wfoot"><button class="rp-pill" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
+    <div class="rp-wfoot"><button class="rp-pill rp-wskip" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
   </div></div>`;
 }
 
@@ -4258,7 +4271,7 @@ function gettingStartedPill(snap) {
   if (!setting("welcomeDone", false) || ui.view === "process") return "";
   const st = welcomeSteps(snap).filter((x) => !x.optional);
   const done = st.filter((x) => x.done).length;
-  return done < st.length ? `<button class="rp-pill" data-act-global="welcome:show" title="Show the welcome and its setup steps">Getting started ${done}/${st.length}</button>` : "";
+  return done < st.length ? `<button class="rp-pill" data-act-global="welcome:show" title="Getting started: show the welcome and its setup steps">Getting started ${done}/${st.length}</button>` : "";
 }
 /* ------------------------------------------------------------------- events */
 
@@ -5150,6 +5163,11 @@ function millerKey(e) {
 /* Master list keys, caught at the window (like Process mode) so they work wherever focus is and before Roam takes them:
  * arrows move, N adds a task, P a project, I a milestone, C a category, in whatever you're looking at. */
 /* Today: N (or "+ Task") jumps to the add-a-task box at the top. */
+function onPanelResize() {
+  const root = document.getElementById(PANEL_ID);
+  if (root) fitHeader(root);
+}
+
 function focusDayAdd() {
   const inp = document.querySelector(`#${PANEL_ID} .rp-addday`);
   if (!inp) return false;
@@ -5589,6 +5607,7 @@ function openPanel(view) {
     window.addEventListener("keydown", acKey, true); // first, so picking a suggestion doesn't also submit the field
     window.addEventListener("keydown", onProcKeys, true);
     window.addEventListener("keydown", onPanelKeys, true);
+    window.addEventListener("resize", onPanelResize);
   }
   root.tabIndex = -1;
   // Fresh data on open, one render; again only if the Projects page needed its type tags.
@@ -5694,6 +5713,7 @@ function closePanel() {
   clearInterval(tickTimer);
   acClose();
   window.removeEventListener("keydown", acKey, true);
+  window.removeEventListener("resize", onPanelResize);
   window.removeEventListener("keydown", onProcKeys, true);
   window.removeEventListener("keydown", onPanelKeys, true);
   window.removeEventListener("contextmenu", onPanelContextMenu, true);
@@ -6183,6 +6203,14 @@ const CSS = `
 .rp-big span{color:var(--ink-3);font-weight:500}
 .rp-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-height:40px}
 .rp-viewtabs{flex:none}
+.rp-controls > *{flex-shrink:0}
+.rp-controls .rp-cspace{flex:1 1 0;min-width:0}
+.rp-controls.rp-tight1 > :not(.rp-viewtabs) .rp-tl,.rp-controls.rp-tight2 .rp-tl2{display:none}
+.rp-controls.rp-tight3{gap:5px}
+.rp-controls.rp-tight3 > :not(.rp-viewtabs) .rp-pill:not(.rp-icon),.rp-controls.rp-tight3 > .rp-pill:not(.rp-icon){padding-left:8px;padding-right:8px}
+.rp-controls.rp-tight3 > .rp-seg:not(.rp-viewtabs){margin-right:2px}
+.rp-controls.rp-tight4{flex-wrap:wrap;row-gap:6px}
+.rp-controls.rp-tight4 .rp-cspace{display:none}
 .rp-seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--rule);border-radius:999px;background:var(--sheet);margin-right:6px}
 .rp-seg .rp-pill{border-color:transparent;background:transparent}
 .rp-seg .rp-pill.rp-on{background:var(--ink);color:var(--paper)}
@@ -6420,6 +6448,7 @@ const CSS = `
 .rp-wnotes b{color:var(--ink)}
 .rp-pagename{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--paper);border:1px solid var(--rule);border-radius:4px;padding:0 5px;white-space:nowrap}
 .rp-wfoot{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--ink-3)}
+.rp-wfoot .rp-wskip{flex-shrink:0}
 .rp-setup2{max-width:1100px;margin:24px auto 40px;padding:0 20px;display:flex;gap:28px;align-items:flex-start}
 .rp-setupmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
 .rp-starters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -7499,7 +7528,7 @@ const coToolbar = (v) => {
   if (!coMe()) return `<button class="rp-pill" data-coact="me" title="Pick who you are, to see your own work">Who are you?</button>`;
   const l = coLens();
   const b = (k, label) => `<button class="rp-pill ${l === k ? "rp-on" : ""}" data-colens="${k}">${label}</button>`;
-  return `<div class="rp-seg rp-lens" title="Whose work you see">${coAv(coMe(), 24)}${b("mine", "Mine")}${b("progress", "Mine + progress")}${b("all", "Everyone")}</div>`;
+  return `<div class="rp-seg rp-lens" title="Whose work you see">${coAv(coMe(), 24)}${b("mine", "Mine")}${b("progress", `<span class="rp-tl2">Mine </span>+ progress`)}${b("all", "Everyone")}</div>`;
 };
 coToolbar.rank = 10; // the people filter sits first, in the middle of the toolbar
 CO_LAB.toolbar.push(coToolbar);

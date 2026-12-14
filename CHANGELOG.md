@@ -3,6 +3,8 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
+- Header: buttons never squeeze or overlap. When the row runs out of room, labels give way in steps (words beside icons, then longer names, then spacing), and only a narrow window gets a second row; Getting started sits up by the title.
+- Welcome: the Skip button keeps its size beside the note.
 - Getting started: after skipping the welcome, a Getting started pill in the header (while steps are left) or Settings › Show the welcome brings it back.
 - Tags for # suggestions: pick which tags on your open tasks to offer (or add them all), from the welcome, Settings, or the # list itself.
 - Today: + Task and + Time block side by side at the bottom, and N jumps to adding a task.

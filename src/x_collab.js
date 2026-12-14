@@ -143,7 +143,7 @@ const coToolbar = (v) => {
   if (!coMe()) return `<button class="rp-pill" data-coact="me" title="Pick who you are, to see your own work">Who are you?</button>`;
   const l = coLens();
   const b = (k, label) => `<button class="rp-pill ${l === k ? "rp-on" : ""}" data-colens="${k}">${label}</button>`;
-  return `<div class="rp-seg rp-lens" title="Whose work you see">${coAv(coMe(), 24)}${b("mine", "Mine")}${b("progress", "Mine + progress")}${b("all", "Everyone")}</div>`;
+  return `<div class="rp-seg rp-lens" title="Whose work you see">${coAv(coMe(), 24)}${b("mine", "Mine")}${b("progress", `<span class="rp-tl2">Mine </span>+ progress`)}${b("all", "Everyone")}</div>`;
 };
 coToolbar.rank = 10; // the people filter sits first, in the middle of the toolbar
 CO_LAB.toolbar.push(coToolbar);

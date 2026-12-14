@@ -888,6 +888,11 @@ function millerKey(e) {
 /* Master list keys, caught at the window (like Process mode) so they work wherever focus is and before Roam takes them:
  * arrows move, N adds a task, P a project, I a milestone, C a category, in whatever you're looking at. */
 /* Today: N (or "+ Task") jumps to the add-a-task box at the top. */
+function onPanelResize() {
+  const root = document.getElementById(PANEL_ID);
+  if (root) fitHeader(root);
+}
+
 function focusDayAdd() {
   const inp = document.querySelector(`#${PANEL_ID} .rp-addday`);
   if (!inp) return false;
@@ -1327,6 +1332,7 @@ function openPanel(view) {
     window.addEventListener("keydown", acKey, true); // first, so picking a suggestion doesn't also submit the field
     window.addEventListener("keydown", onProcKeys, true);
     window.addEventListener("keydown", onPanelKeys, true);
+    window.addEventListener("resize", onPanelResize);
   }
   root.tabIndex = -1;
   // Fresh data on open, one render; again only if the Projects page needed its type tags.
@@ -1432,6 +1438,7 @@ function closePanel() {
   clearInterval(tickTimer);
   acClose();
   window.removeEventListener("keydown", acKey, true);
+  window.removeEventListener("resize", onPanelResize);
   window.removeEventListener("keydown", onProcKeys, true);
   window.removeEventListener("keydown", onPanelKeys, true);
   window.removeEventListener("contextmenu", onPanelContextMenu, true);

@@ -36,6 +36,14 @@ const CSS = `
 .rp-big span{color:var(--ink-3);font-weight:500}
 .rp-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-height:40px}
 .rp-viewtabs{flex:none}
+.rp-controls > *{flex-shrink:0}
+.rp-controls .rp-cspace{flex:1 1 0;min-width:0}
+.rp-controls.rp-tight1 > :not(.rp-viewtabs) .rp-tl,.rp-controls.rp-tight2 .rp-tl2{display:none}
+.rp-controls.rp-tight3{gap:5px}
+.rp-controls.rp-tight3 > :not(.rp-viewtabs) .rp-pill:not(.rp-icon),.rp-controls.rp-tight3 > .rp-pill:not(.rp-icon){padding-left:8px;padding-right:8px}
+.rp-controls.rp-tight3 > .rp-seg:not(.rp-viewtabs){margin-right:2px}
+.rp-controls.rp-tight4{flex-wrap:wrap;row-gap:6px}
+.rp-controls.rp-tight4 .rp-cspace{display:none}
 .rp-seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--rule);border-radius:999px;background:var(--sheet);margin-right:6px}
 .rp-seg .rp-pill{border-color:transparent;background:transparent}
 .rp-seg .rp-pill.rp-on{background:var(--ink);color:var(--paper)}
@@ -273,6 +281,7 @@ const CSS = `
 .rp-wnotes b{color:var(--ink)}
 .rp-pagename{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--paper);border:1px solid var(--rule);border-radius:4px;padding:0 5px;white-space:nowrap}
 .rp-wfoot{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--ink-3)}
+.rp-wfoot .rp-wskip{flex-shrink:0}
 .rp-setup2{max-width:1100px;margin:24px auto 40px;padding:0 20px;display:flex;gap:28px;align-items:flex-start}
 .rp-setupmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
 .rp-starters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
