@@ -10,10 +10,12 @@ const CSS = `
   --display:"Big Shoulders Display","Arial Narrow","Roboto Condensed",sans-serif;
   --body:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
 }
+/* Dark: the surfaces stay close together (the glassy look); the text is what's tuned to read on ordinary external
+   monitors as well as Retina screens: muted text ~5.5:1, like GitHub's dark theme. */
 @media (prefers-color-scheme: dark){
-  #${PANEL_ID}, .rp-modal-bg, #${FLOAT_ID}{
-    --paper:#101318; --sheet:#161A21; --sheet-alt:#191E26; --ink:#E6E8EE; --ink-2:#A6AEBB; --ink-3:#6F7786;
-    --rule:#2A303A; --wkline:#4B5361; --dayline:rgba(230,232,238,.11); --mline:#8E97A7; --monthline:#6E7685; --wm:rgba(230,232,238,.035); --dline:rgba(230,232,238,.022); --wm-mon:rgba(230,232,238,.30);
+  #${PANEL_ID}, .rp-modal-bg, #${FLOAT_ID}, .rp-ac{
+    --paper:#101318; --sheet:#161A21; --sheet-alt:#191E26; --ink:#EDEFF4; --ink-2:#B9C0CC; --ink-3:#8E97A6;
+    --rule:#2D333E; --wkline:#4E5665; --dayline:rgba(230,232,238,.12); --mline:#8E97A7; --monthline:#6E7685; --wm:rgba(230,232,238,.035); --dline:rgba(230,232,238,.022); --wm-mon:rgba(230,232,238,.30);
     --chip-hover:#1F242D; --accent:#93A6FF; --accent-soft:rgba(147,166,255,.14); --hl:rgba(255,205,60,.28);
     --warn:#F08C74; --warn-soft:rgba(240,140,116,.12); --amber:#E8B85A; --amber-soft:rgba(232,184,90,.14); --shadow:0 10px 30px rgba(0,0,0,.45);
   }
@@ -118,7 +120,7 @@ const CSS = `
 .rp-tkpill{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:500;line-height:18px;padding:0 7px;border-radius:999px;background:var(--tbg);color:var(--tink);white-space:nowrap}
 .rp-tkpill .rp-ico{width:12px;height:12px}
 .rp-tkdim{opacity:.7;font-weight:400}
-.rp-tkdue{background:#FBEAE4;color:#9A2E1B}
+.rp-tkdue{background:var(--warn-soft);color:var(--warn)}
 .rp-tkperson{background:var(--chip-hover);color:var(--ink);padding-left:2px}
 .rp-tkperson .rp-av{flex:none}
 .rp-tkx{border:none;background:none;color:var(--ink-3);font-size:13px;line-height:1;padding:0 2px;margin-left:1px;cursor:pointer;opacity:0;transition:opacity .1s}
@@ -476,6 +478,8 @@ const CSS = `
 .rp-dim:hover{opacity:.75}
 .rp-proj.rp-dim{opacity:1}
 .rp-proj.rp-dim>.rp-phead{opacity:.42}
+/* Faded cards fade less in dark mode, where light-on-dark loses contrast faster */
+@media (prefers-color-scheme: dark){.rp-dim,.rp-proj.rp-dim>.rp-phead{opacity:.58}}
 .rp-mhidden{font-size:11.5px;color:var(--ink-3);padding:2px 6px 4px}
 
 
