@@ -3344,8 +3344,8 @@ function viewSchedule(snap) {
     .map(
       (x, i) => `<span class="rp-tplrow" data-tpli="${i}"><span class="rp-tplname">${esc(x.name)}${x.name === def ? " <small>★ default</small>" : ""}</span><span class="rp-tplarr" aria-hidden="true">›</span>
         <span class="rp-tplsub">
-          <button class="rp-tplitem" data-tplact="replace" data-tplname="${esc(x.name)}" data-tpli="${i}" title="Scroll to see the rest of the week">Apply to week<small>replaces empty blocks</small></button>
-          <button class="rp-tplitem" data-tplact="merge" data-tplname="${esc(x.name)}" data-tpli="${i}" title="Scroll to see the rest of the week">Add to week<small>keeps this week's</small></button>
+          <button class="rp-tplitem" data-tplact="replace" data-tplname="${esc(x.name)}" data-tpli="${i}" data-tip="Scroll to see the rest of the week">Apply to week<small>replaces empty blocks</small></button>
+          <button class="rp-tplitem" data-tplact="merge" data-tplname="${esc(x.name)}" data-tpli="${i}" data-tip="Scroll to see the rest of the week">Add to week<small>keeps this week's</small></button>
           <button class="rp-tplitem" data-tplact="default" data-tplname="${esc(x.name)}" title="${esc(defTip)}">${x.name === def ? "★ Default · click to unset" : "Make default"}</button>
           <button class="rp-tplitem rp-danger" data-tplact="delete" data-tplname="${esc(x.name)}">Delete…</button>
         </span></span>`
@@ -7365,7 +7365,12 @@ const CSS = `
 /* Schedule's toolbar: one line; the tip at its end gives way first */
 .rp-schbar{flex-wrap:nowrap}
 .rp-schbar > *{flex-shrink:0}
-.rp-sched > .rp-schnote{display:flex;flex-wrap:wrap;gap:2px 22px}
+.rp-sched > .rp-schnote{display:flex;justify-content:space-between;gap:2px 22px;flex-wrap:wrap}
+.rp-sched > .rp-schnote > span:last-child{margin-left:auto}
+/* A tip that waits two seconds, so it doesn't get in the way of pointing around the menu */
+.rp-tplitem[data-tip]{position:relative}
+.rp-tplitem[data-tip]::after{content:attr(data-tip);position:absolute;left:10px;top:calc(100% + 2px);z-index:2;padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--paper);font-size:11.5px;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s,visibility 0s linear .15s}
+.rp-tplitem[data-tip]:hover::after{opacity:1;visibility:visible;transition:opacity .15s ease 2s,visibility 0s linear 2s}
 .rp-tplmenu{position:relative;display:inline-flex}
 .rp-tplbtn{display:inline-flex;gap:6px}
 .rp-tpllist{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:50;min-width:220px;flex-direction:column;padding:4px;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(28,34,48,.16)}
