@@ -4,6 +4,7 @@ Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0
 
 ## Unreleased
 - Fonts come with the extension: Big Shoulders Display and Instrument Sans (SIL Open Font License, in `fonts/`) are built into extension.js, so Block & Conquer no longer loads anything from Google Fonts, and looks the same offline.
+- License: MIT (the LICENSE file), so others may use and build on Block & Conquer as long as the copyright line stays.
 
 ## v0.7.15 (Dec 14, 2026), current
 Fixes from a code review. To go back to before them, use v0.7.14.

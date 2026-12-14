@@ -90,3 +90,6 @@ The code is in `src/`. `./build.sh` builds `extension.js`, the file Roam loads.
 **Labs** are one file each (`src/x_<name>.js`), built after the core parts. Each registers its hooks with `labHooks()`; they only run while its switch in Settings is on.
 
 **Versions** are numbered below 1.0 until the Roam Depot release.
+
+## License
+MIT (see [LICENSE](LICENSE)). The bundled fonts, Big Shoulders Display and Instrument Sans, are under the SIL Open Font License (in `fonts/`).
