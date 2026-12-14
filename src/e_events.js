@@ -532,9 +532,10 @@ async function onGlobal(a) {
   if (a === "undo") return undo();
   if (a.startsWith("welcome:")) {
     const w = a.slice(8);
-    if (w === "skip") setSetting("welcomeDone", true);
+    if (w === "skip") (setSetting("welcomeDone", true), (ui.welcome = false));
+    if (w === "show") (setSetting("welcomeDone", false), (ui.welcome = true));
     if (w === "back") ui.setup = null;
-    ui.view = { setup: "master", weeks: "weeks", schedule: "schedule", skip: "day", back: "day" }[w] || ui.view;
+    ui.view = { setup: "master", weeks: "weeks", schedule: "schedule", skip: "day", back: "day", show: "day" }[w] || ui.view;
     if (w === "setup") ui.mpath = [];
     if (w === "weeks") ui.scrollToWeek = ymd(weekStartOf(today()));
     return render();
@@ -581,6 +582,9 @@ async function onGlobal(a) {
   }
   if (a === "cal:about") return calAbout();
   if (a === "keys") return showKeys();
+  if (a === "dayadd") return focusDayAdd();
+  if (a === "choosetags") return chooseTags();
+
   if (a === "unfiled:hide") {
     setSetting("unfiledDismissed", true);
     return render();
@@ -883,6 +887,14 @@ function millerKey(e) {
 
 /* Master list keys, caught at the window (like Process mode) so they work wherever focus is and before Roam takes them:
  * arrows move, N adds a task, P a project, I a milestone, C a category, in whatever you're looking at. */
+/* Today: N (or "+ Task") jumps to the add-a-task box at the top. */
+function focusDayAdd() {
+  const inp = document.querySelector(`#${PANEL_ID} .rp-addday`);
+  if (!inp) return false;
+  inp.scrollIntoView({ block: "nearest" });
+  inp.focus();
+  return true;
+}
 function addKey(e) {
   const kind = { n: "task", p: "project", i: "milestone", c: "category" }[e.key.toLowerCase()];
   if (!kind) return false;
@@ -931,7 +943,8 @@ function showKeys() {
      <div class="rp-keys">
        ${TEST ? "" : `<span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>`}
        <span>${k("L", "M", "W", "S", "D", "T")}</span><span>Master list, Months, Weeks, Schedule, Days, Today</span>
-       <span>${k("N")} ${k("I")}</span><span>New task, new milestone (Master list)</span>
+       <span>${k("N")}</span><span>New task (Master list, Today)</span>
+       <span>${k("I")}</span><span>New milestone (Master list)</span>
        <span>${k("P")} ${k("C")}</span><span>New project, new category (Master list)</span>
        <span>${k("#")} ${k("@")}</span><span>Tags, and people with Collaboration, while typing a task</span>
        <span>${k("⌘", "Z")}</span><span>Undo</span>
@@ -964,6 +977,7 @@ function onPanelKeys(e) {
     } else closePanel();
     handled = true;
   } else if (ui.view === "master" && ui.masterMode !== "due") handled = millerKey(e) || addKey(e);
+  else if (ui.view === "day" && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "n") handled = focusDayAdd();
   if (!handled) handled = ADDONS.panelKey.some((f) => f(e));
   if (!handled) handled = viewKey(e);
   if (handled) {
@@ -1355,7 +1369,7 @@ function acClose() {
 function acDraw() {
   const { box, list, sel } = ac;
   box.innerHTML = list
-    .map((x, i) => `<button type="button" class="rp-acitem ${i === sel ? "rp-on" : ""}" data-aci="${i}">${x.chip || `<span class="rp-aclab">${ac.trigger}${esc(x.label)}</span>`}${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`)
+    .map((x, i) => x.choose ? `<button type="button" class="rp-acitem rp-acchoose ${i === sel ? "rp-on" : ""}" data-aci="${i}">Choose from the tags on your tasks…</button>` : `<button type="button" class="rp-acitem ${i === sel ? "rp-on" : ""}" data-aci="${i}">${x.chip || `<span class="rp-aclab">${ac.trigger}${esc(x.label)}</span>`}${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`)
     .join("");
 }
 function acInput(e) {
@@ -1368,6 +1382,8 @@ function acInput(e) {
   const q = m[2].toLowerCase();
   const all = src.items();
   const list = [...all.filter((x) => x.label.toLowerCase().startsWith(q)), ...all.filter((x) => !x.label.toLowerCase().startsWith(q) && x.label.toLowerCase().includes(q))].slice(0, 8);
+  // # with tags on your tasks that aren't on the Tags page yet: a way to choose them.
+  if (src.trigger === "#" && tagsOnTasks(snapshot()).length) list.push({ label: "", note: "", choose: true });
   if (!list.length) return acClose();
   if (!ac || ac.el !== el) {
     acClose();
@@ -1391,6 +1407,7 @@ function acInput(e) {
 function acPick(i) {
   const x = ac && ac.list[i];
   if (!x) return;
+  if (x.choose) return (acClose(), chooseTags());
   const el = ac.el;
   const end = el.selectionStart;
   const text = `${x.insert} `;
@@ -1665,6 +1682,8 @@ function settingsGroups() {
       description: `On Schedule and Today. Read through the Google extension by RoamJS (Roam Depot), which knows your sign-in and which calendars to show. Nothing is written to your graph, and Block & Conquer does not have access to your Google account.${calApi() ? "" : " The Google extension isn't installed yet."}`,
       action: { type: "switch", onChange: (e) => (e.target.checked ? labStart("calendar") : labStop("calendar"), setTimeout(render, 0)) },
     },
+    { id: "chooseTags", name: "Tags for # suggestions", description: "Pick which tags on your open tasks are offered when you type #.", action: { type: "button", content: "Choose tags…", onClick: () => chooseTags() } },
+    { id: "welcomeAgain", name: "Getting started", description: "Show the welcome and its setup steps again on Today.", action: { type: "button", content: "Show the welcome", onClick: () => (setSetting("welcomeDone", false), (ui.view = "day"), (ui.welcome = true), render()) } },
     { id: "defaultSections", name: "Default day sections", description: "Comma-separated. Days with no time blocks (and no default template) start with these. Default: Anytime, for tasks planned for the day but not for a particular time.", action: { type: "input", placeholder: "Anytime" } },
   ];
   const tasks = [

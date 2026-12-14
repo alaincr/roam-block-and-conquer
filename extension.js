@@ -2093,6 +2093,32 @@ const TAG_EMOJIS = [
   ["✈️", "Travel", "flight plane trip"], ["🧳", "Packing", "luggage suitcase"], ["🚗", "Car", "drive"], ["🚆", "Commute", "train"], ["🗺️", "Plan a trip", "map"], ["🌍", "Abroad", "world globe"],
 ];
 const TAG_EMOJI_CHARS = TAG_EMOJIS.map((x) => x[0]);
+/* Tags already on your open tasks that aren't on the Tags page yet, most used first. */
+function tagsOnTasks(snap) {
+  const known = tagStyles();
+  const counts = new Map();
+  for (const t of snap.tasks) {
+    const tags = [];
+    plain(t.raw, tags);
+    for (const n of tags) if (!known[n.toLowerCase()]) counts.set(n, (counts.get(n) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
+}
+/* Pick which of them # should offer: tick some, or add them all. */
+function chooseTags() {
+  const found = tagsOnTasks(snapshot());
+  if (!found.length) return toast("Every tag on your open tasks is already on the Tags page."), Promise.resolve();
+  return modal(
+    `<div class="rp-narrow"><div class="rp-modal-title">Tags for # suggestions</div>
+     <div>These tags are on your open tasks. Tick the ones you want offered when you type <b>#</b>; they're added to the ${esc(tagsTitle())} page, where each gets a color.</div>
+     <div class="rp-cands rp-tagcands">${found.map((t) => `<label class="rp-cand"><input type="checkbox" value="${esc(t.name)}">${tagChip(t.name, true)} <span>${t.count}</span></label>`).join("")}</div>
+     <div class="rp-row"><button class="rp-primary" data-v="checked">Add checked</button><button data-v="all">Add all ${found.length}</button><span class="rp-cspace"></span><button data-v="">Not now</button></div></div>`,
+    (bg, done) => bg.querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => done(b.dataset.v === "checked" ? [...bg.querySelectorAll(".rp-tagcands input:checked")].map((x) => x.value) : b.dataset.v === "all" ? found.map((t) => t.name) : null)))
+  ).then((names) => {
+    if (!names || !names.length) return;
+    return act(() => rememberTags(names.map((n) => (/^[\w\-/]+$/.test(n) ? `#${n}` : `#[[${n}]]`))), "add tags");
+  });
+}
 /* A tag's color or icon on the Block & Conquer/Tags page (value "" takes it off). */
 async function setTagStyle(name, key, value) {
   const page = await ensurePage(tagsTitle());
@@ -2517,7 +2543,7 @@ function cardHtml(taskUid, snap, opts, { task, raw, done, text, tags, e, actionH
       data-task="${esc(taskUid)}" data-entry="${esc(e ? e.uid : "")}" data-kind="${esc(opts.kind || "")}"
       data-pool="${esc(opts.poolTitle || "")}" data-sessions="${e && e.sessions && e.sessions.length ? 1 : 0}" ${opts.attrs || ""}>
     ${crumbs}<input type="checkbox" class="rp-check" data-act="check" ${done ? "checked" : ""} aria-label="Done">
-    <div class="rp-main"><div class="rp-text">${esc(text)}${tags && tags.length ? tagChips(tags) : ""}${ctx}</div>${page || chips ? `<div class="rp-meta">${page}${chips}</div>` : ""}</div>
+    <div class="rp-main"><div class="rp-text">${esc(text)}${tags && tags.length ? tagChips(tags) : ""}</div>${page || chips || ctx ? `<div class="rp-meta">${page}${chips}${ctx}</div>` : ""}</div>
     ${actionHtml ? `<div class="rp-actions">${actionHtml}</div>` : ""}${timer}
   </div>`;
 }
@@ -3072,7 +3098,7 @@ function viewDay(snap) {
       ${loadLine(dayLoad(d, snap), "rp-daysum")}
       ${ADDONS.dayEvents.map((f) => f(d)).join("")}
       ${sectionZones(d, snap, false)}
-      <button class="rp-addblock" data-tbadd="${ymd(d)}">+ Add time block</button>
+      <div class="rp-addrow"><button class="rp-addblock" data-act-global="dayadd" title="Add a task to this day (N)">+ Task</button><button class="rp-addblock" data-tbadd="${ymd(d)}">+ Time block</button></div>
       <div class="rp-foot"><button class="rp-link" data-act-global="openplan">Open this plan in Roam</button></div>
     </div>${ADDONS.dayRail.map((f) => f(snap)).join("")}</div>`;
 }
@@ -3879,6 +3905,7 @@ function headerHtml(snap) {
       ${["weeks", "months", "schedule", "days"].includes(v) ? `<button class="rp-pill ${showDue() ? "rp-dueon" : ""}" data-act-global="toggledue" title="Show due dates of tasks, projects and milestones on the calendar">◆<span class="rp-tl"> Due dates</span></button>` : ""}
       <span class="rp-cspace"></span>
       ${ADDONS.toolbar.map((f) => f(v)).join("")}
+      ${gettingStartedPill(snap)}
       <button class="rp-pill rp-icon" data-act-global="keys" title="Shortcuts and the Guide (?)">?</button>
       <button class="rp-pill rp-statsbtn ${v === "stats" ? "rp-primary" : ""}" data-view="stats" title="Stats: where your time went">${ICON.pie}<span class="rp-tl"> Stats</span></button>
       <button class="rp-pill rp-undo" data-act-global="undo" ${undoStack.length ? "" : "disabled"} title="${undoStack.length ? `Undo ${esc(undoStack[undoStack.length - 1].label)} (⌘Z)` : "Nothing to undo"}">↶<span class="rp-tl"> Undo</span></button>
@@ -4056,10 +4083,13 @@ function welcomeSteps(snap) {
     { done: true, title: "Find your tasks", text: `Found ${snap.tasks.length} open TODO${snap.tasks.length === 1 ? "" : "s"} in your graph. Nothing to do here.` },
     { done: !!org.tree, title: "Set up categories and projects", text: "An outline on one page, like Work › Website redesign. Tasks join a project when they mention it.", act: "welcome:setup", btn: "Set up" },
     { done: weekPlanned, title: "Plan this week", text: "Drag tasks and projects from the sidebar onto this week in Weeks.", act: "welcome:weeks", btn: "Open Weeks" },
+    ...(tagsOnTasks(snap).length && !Object.keys(tagStyles()).length
+      ? [{ done: false, optional: true, title: "Choose your tags", text: `${tagsOnTasks(snap).length} tags are on your open tasks. Pick the ones to offer when you type # (optional).`, act: "choosetags", btn: "Choose tags" }]
+      : []),
     { done: blocks, title: "Block out your days", text: "Draw time blocks on Schedule (Deep work, Meetings…), start from a typical week, or skip time blocks and just use morning, afternoon and evening.", act: "welcome:schedule", btn: "Open Schedule" },
   ];
 }
-const welcomeShown = (snap) => !setting("welcomeDone", false) && !welcomeSteps(snap).every((s) => s.done);
+const welcomeShown = (snap) => !setting("welcomeDone", false) && (ui.welcome || !welcomeSteps(snap).every((s) => s.done || s.optional));
 function viewWelcome(snap) {
   const steps = welcomeSteps(snap);
   const next = steps.findIndex((s) => !s.done);
@@ -4069,7 +4099,7 @@ function viewWelcome(snap) {
     <p class="rp-wlede">Plan your to-dos from month to week to day, give each day time blocks, and see where your time went. Your tasks stay plain Roam blocks, right where you wrote them.</p>
     <div class="rp-wsteps">${steps
       .map(
-        (s, i) => `<div class="rp-wstep ${s.done ? "rp-done" : ""}"><span class="rp-wnum">${s.done ? "✓" : i + 1}</span>
+        (s, i) => `<div class="rp-wstep ${s.done ? "rp-done" : ""}"><span class="rp-wnum">${s.done ? "✓" : s.optional ? "+" : i + 1}</span>
         <div class="rp-wtext"><b>${esc(s.title)}</b><div>${esc(s.text)}</div></div>
         ${s.act && !s.done ? `<button class="rp-pill ${i === next ? "rp-primary" : ""}" data-act-global="${s.act}">${s.btn}</button>` : ""}</div>`
       )
@@ -4078,7 +4108,7 @@ function viewWelcome(snap) {
       <div><b>What it writes, and where</b><br>Plans go on year pages like ${p(yearTitle(today().getFullYear()))}. Setup lives on ${p(projectsTitle())} and, if you use them, ${p(`${prefix()}/Tags`)} and ${p(`${prefix()}/People`)}. Your tasks are never moved.</div>
       <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar${TEST ? "" : ", or ⌘⇧P (Ctrl+Shift+P on Windows)"}.</div>
     </div>
-    <div class="rp-wfoot"><button class="rp-pill" data-act-global="welcome:skip">Skip, I'll look around</button><span>This page goes away once the steps are done, or when you skip it. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
+    <div class="rp-wfoot"><button class="rp-pill" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
   </div></div>`;
 }
 
@@ -4131,7 +4161,7 @@ function viewSetup(snap) {
   return `<div class="rp-single rp-scroll"><div class="rp-setup2">
     <div class="rp-setupmain">
       <h2 class="rp-whead">Set up categories and projects</h2>
-      <p class="rp-wlede">They live as an outline on one page, <span class="rp-pagename">${esc(projectsTitle())}</span>. Top-level blocks are categories; the blocks under them are projects, and anything deeper is a milestone. A task joins a project when it mentions it, like <span class="rp-pagename">Send invoice #[[Acme]]</span>, or when it's written on that project's page.</p>
+      <p class="rp-wlede">They live as an outline on one page, <span class="rp-pagename">${esc(projectsTitle())}</span>. Top-level blocks are categories; the blocks under them are projects, and anything deeper is a milestone (these defaults can be changed in each item's menu). A task joins a project when it mentions it, like <span class="rp-pagename">Send invoice #[[Acme]]</span>, or when it's written on that project's page.</p>
       <div class="rp-colhead">Start with</div>
       <div class="rp-starters">${Object.entries(STARTERS)
         .map(([k, s]) => `<button class="rp-starter ${st.set === k ? "rp-on" : ""}" data-act-global="setup:set:${k}" aria-pressed="${st.set === k}"><b>${esc(s.name)}</b><small>${esc(s.note)}</small></button>`)
@@ -4221,6 +4251,14 @@ async function useStarterWeek(k, ws) {
     for (const l of w.days) if (!getDayPlans()[ymd(d)].sections.some((x) => x.label === l)) await createSection(plan.planUid, l);
     await reorderSections(d);
   }
+}
+
+/* Skipped the welcome with steps still to do? A small pill in the header brings it back. */
+function gettingStartedPill(snap) {
+  if (!setting("welcomeDone", false) || ui.view === "process") return "";
+  const st = welcomeSteps(snap).filter((x) => !x.optional);
+  const done = st.filter((x) => x.done).length;
+  return done < st.length ? `<button class="rp-pill" data-act-global="welcome:show" title="Show the welcome and its setup steps">Getting started ${done}/${st.length}</button>` : "";
 }
 /* ------------------------------------------------------------------- events */
 
@@ -4756,9 +4794,10 @@ async function onGlobal(a) {
   if (a === "undo") return undo();
   if (a.startsWith("welcome:")) {
     const w = a.slice(8);
-    if (w === "skip") setSetting("welcomeDone", true);
+    if (w === "skip") (setSetting("welcomeDone", true), (ui.welcome = false));
+    if (w === "show") (setSetting("welcomeDone", false), (ui.welcome = true));
     if (w === "back") ui.setup = null;
-    ui.view = { setup: "master", weeks: "weeks", schedule: "schedule", skip: "day", back: "day" }[w] || ui.view;
+    ui.view = { setup: "master", weeks: "weeks", schedule: "schedule", skip: "day", back: "day", show: "day" }[w] || ui.view;
     if (w === "setup") ui.mpath = [];
     if (w === "weeks") ui.scrollToWeek = ymd(weekStartOf(today()));
     return render();
@@ -4805,6 +4844,9 @@ async function onGlobal(a) {
   }
   if (a === "cal:about") return calAbout();
   if (a === "keys") return showKeys();
+  if (a === "dayadd") return focusDayAdd();
+  if (a === "choosetags") return chooseTags();
+
   if (a === "unfiled:hide") {
     setSetting("unfiledDismissed", true);
     return render();
@@ -5107,6 +5149,14 @@ function millerKey(e) {
 
 /* Master list keys, caught at the window (like Process mode) so they work wherever focus is and before Roam takes them:
  * arrows move, N adds a task, P a project, I a milestone, C a category, in whatever you're looking at. */
+/* Today: N (or "+ Task") jumps to the add-a-task box at the top. */
+function focusDayAdd() {
+  const inp = document.querySelector(`#${PANEL_ID} .rp-addday`);
+  if (!inp) return false;
+  inp.scrollIntoView({ block: "nearest" });
+  inp.focus();
+  return true;
+}
 function addKey(e) {
   const kind = { n: "task", p: "project", i: "milestone", c: "category" }[e.key.toLowerCase()];
   if (!kind) return false;
@@ -5155,7 +5205,8 @@ function showKeys() {
      <div class="rp-keys">
        ${TEST ? "" : `<span>${k("⌘", "⇧", "P")}</span><span>Open or close (Ctrl+Shift+P on Windows)</span>`}
        <span>${k("L", "M", "W", "S", "D", "T")}</span><span>Master list, Months, Weeks, Schedule, Days, Today</span>
-       <span>${k("N")} ${k("I")}</span><span>New task, new milestone (Master list)</span>
+       <span>${k("N")}</span><span>New task (Master list, Today)</span>
+       <span>${k("I")}</span><span>New milestone (Master list)</span>
        <span>${k("P")} ${k("C")}</span><span>New project, new category (Master list)</span>
        <span>${k("#")} ${k("@")}</span><span>Tags, and people with Collaboration, while typing a task</span>
        <span>${k("⌘", "Z")}</span><span>Undo</span>
@@ -5188,6 +5239,7 @@ function onPanelKeys(e) {
     } else closePanel();
     handled = true;
   } else if (ui.view === "master" && ui.masterMode !== "due") handled = millerKey(e) || addKey(e);
+  else if (ui.view === "day" && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "n") handled = focusDayAdd();
   if (!handled) handled = ADDONS.panelKey.some((f) => f(e));
   if (!handled) handled = viewKey(e);
   if (handled) {
@@ -5579,7 +5631,7 @@ function acClose() {
 function acDraw() {
   const { box, list, sel } = ac;
   box.innerHTML = list
-    .map((x, i) => `<button type="button" class="rp-acitem ${i === sel ? "rp-on" : ""}" data-aci="${i}">${x.chip || `<span class="rp-aclab">${ac.trigger}${esc(x.label)}</span>`}${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`)
+    .map((x, i) => x.choose ? `<button type="button" class="rp-acitem rp-acchoose ${i === sel ? "rp-on" : ""}" data-aci="${i}">Choose from the tags on your tasks…</button>` : `<button type="button" class="rp-acitem ${i === sel ? "rp-on" : ""}" data-aci="${i}">${x.chip || `<span class="rp-aclab">${ac.trigger}${esc(x.label)}</span>`}${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`)
     .join("");
 }
 function acInput(e) {
@@ -5592,6 +5644,8 @@ function acInput(e) {
   const q = m[2].toLowerCase();
   const all = src.items();
   const list = [...all.filter((x) => x.label.toLowerCase().startsWith(q)), ...all.filter((x) => !x.label.toLowerCase().startsWith(q) && x.label.toLowerCase().includes(q))].slice(0, 8);
+  // # with tags on your tasks that aren't on the Tags page yet: a way to choose them.
+  if (src.trigger === "#" && tagsOnTasks(snapshot()).length) list.push({ label: "", note: "", choose: true });
   if (!list.length) return acClose();
   if (!ac || ac.el !== el) {
     acClose();
@@ -5615,6 +5669,7 @@ function acInput(e) {
 function acPick(i) {
   const x = ac && ac.list[i];
   if (!x) return;
+  if (x.choose) return (acClose(), chooseTags());
   const el = ac.el;
   const end = el.selectionStart;
   const text = `${x.insert} `;
@@ -5889,6 +5944,8 @@ function settingsGroups() {
       description: `On Schedule and Today. Read through the Google extension by RoamJS (Roam Depot), which knows your sign-in and which calendars to show. Nothing is written to your graph, and Block & Conquer does not have access to your Google account.${calApi() ? "" : " The Google extension isn't installed yet."}`,
       action: { type: "switch", onChange: (e) => (e.target.checked ? labStart("calendar") : labStop("calendar"), setTimeout(render, 0)) },
     },
+    { id: "chooseTags", name: "Tags for # suggestions", description: "Pick which tags on your open tasks are offered when you type #.", action: { type: "button", content: "Choose tags…", onClick: () => chooseTags() } },
+    { id: "welcomeAgain", name: "Getting started", description: "Show the welcome and its setup steps again on Today.", action: { type: "button", content: "Show the welcome", onClick: () => (setSetting("welcomeDone", false), (ui.view = "day"), (ui.welcome = true), render()) } },
     { id: "defaultSections", name: "Default day sections", description: "Comma-separated. Days with no time blocks (and no default template) start with these. Default: Anytime, for tasks planned for the day but not for a particular time.", action: { type: "input", placeholder: "Anytime" } },
   ];
   const tasks = [
@@ -6175,6 +6232,8 @@ const CSS = `
 .rp-ac{position:fixed;z-index:100000;min-width:200px;max-width:320px;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(28,34,48,.16);padding:4px;font-family:var(--body);font-size:13px;color:var(--ink);display:flex;flex-direction:column}
 .rp-acitem{display:flex;align-items:center;gap:8px;border:none;background:none;font:inherit;color:inherit;text-align:left;padding:5px 8px;border-radius:6px;cursor:pointer}
 .rp-acitem.rp-on{background:var(--accent-soft)}
+.rp-acchoose{border-top:1px solid var(--rule)!important;border-radius:0 0 6px 6px!important;color:var(--accent);font-size:12.5px}
+.rp-tagcands{max-height:260px;overflow:auto;margin:10px 0 14px}
 .rp-acitem .rp-tagchip{margin-left:0;cursor:pointer}
 .rp-acitem small{margin-left:auto;color:var(--ink-3);font-size:11px}
 .rp-tagchip{display:inline-flex;align-items:center;gap:3px;font:inherit;font-size:11.5px;font-weight:500;line-height:18px;padding:0 7px;margin-left:5px;border:none;border-radius:999px;background:var(--tbg);color:var(--tink);vertical-align:1px;cursor:pointer;white-space:nowrap}
@@ -6405,6 +6464,8 @@ const CSS = `
 .rp-stfoot{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--ink-2)}
 .rp-keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;margin:8px 0 14px;font-size:13px}
 .rp-keys .rp-cap{position:static;opacity:1;display:inline-block;margin-right:3px;font-size:11px;padding:2px 5px}
+.rp-addrow{display:flex;gap:8px}
+.rp-addrow .rp-addblock{flex:1}
 .rp-unfiled{display:flex;align-items:center;gap:12px;max-width:760px;box-sizing:border-box;margin:0 0 10px;padding:10px 14px;border-radius:10px;background:var(--amber-soft);border:1px solid color-mix(in srgb, var(--amber) 40%, transparent);font-size:13.5px;color:var(--ink)}
 .rp-unfiled>span{flex:1;min-width:0}
 .rp-setup{max-width:620px;margin:40px auto;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:22px 26px;line-height:1.55}
@@ -6646,7 +6707,7 @@ const CSS = `
 /* v0.16: actions float over the text instead of pushing it */
 .rp-hastimer .rp-actions{position:absolute;right:78px;top:50%;transform:translateY(-50%);box-shadow:-10px 0 10px var(--chip-hover);background:var(--chip-hover);padding:1px 2px;align-self:auto}
 .rp-bcol .rp-card{flex-wrap:nowrap}
-.rp-bcol .rp-actions{position:absolute;right:4px;top:3px;flex-basis:auto;flex-wrap:nowrap;padding:1px 2px;background:var(--chip-hover);box-shadow:-10px 0 10px var(--chip-hover)}
+.rp-bcol .rp-actions{position:absolute;right:4px;top:3px;flex-basis:auto;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 8px);box-sizing:border-box;padding:1px 2px;background:var(--chip-hover);box-shadow:-10px 0 10px var(--chip-hover)}
 /* due markers */
 .rp-pill.rp-dueon{border-color:var(--warn);color:var(--warn);background:var(--warn-soft)}
 .rp-duemk{display:inline-block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10.5px;line-height:15px;padding:0 5px;border-radius:4px;
@@ -7184,7 +7245,7 @@ const calSetupBtn = (cls = "") => `<button class="rp-pill rp-tiny ${cls}" data-a
 function calAbout() {
   return modal(
     `<div class="rp-narrow"><div class="rp-modal-title">See your Google Calendar here</div>
-     <div>Block &amp; Conquer shows your events beside your time blocks, read through the free <b>Google</b> extension by RoamJS. It knows your sign-in and which calendars to show. Nothing is written to your graph, and Block &amp; Conquer does not have access to your Google account.</div>
+     <div>Block &amp; Conquer shows your events beside your time blocks, read through the free <b>Google</b> extension by RoamJS, which knows your sign-in and which calendars to show. Nothing is written to your graph, and Block &amp; Conquer does not have access to your Google account.</div>
      <ol class="rp-calsteps"><li>In Roam, open <b>Settings › Roam Depot › Browse</b> and search “Google”.</li><li>Install it, then sign in to Google in its settings.</li><li>Come back here: your events show up by themselves.</li></ol>
      <div class="rp-row"><button class="rp-primary" data-v="ok">Got it</button><button data-v="hide">Hide the Calendar button</button></div></div>`,
     (bg, done) => bg.querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => done(b.dataset.v)))

@@ -92,7 +92,7 @@ const calSetupBtn = (cls = "") => `<button class="rp-pill rp-tiny ${cls}" data-a
 function calAbout() {
   return modal(
     `<div class="rp-narrow"><div class="rp-modal-title">See your Google Calendar here</div>
-     <div>Block &amp; Conquer shows your events beside your time blocks, read through the free <b>Google</b> extension by RoamJS. It knows your sign-in and which calendars to show. Nothing is written to your graph, and Block &amp; Conquer does not have access to your Google account.</div>
+     <div>Block &amp; Conquer shows your events beside your time blocks, read through the free <b>Google</b> extension by RoamJS, which knows your sign-in and which calendars to show. Nothing is written to your graph, and Block &amp; Conquer does not have access to your Google account.</div>
      <ol class="rp-calsteps"><li>In Roam, open <b>Settings › Roam Depot › Browse</b> and search “Google”.</li><li>Install it, then sign in to Google in its settings.</li><li>Come back here: your events show up by themselves.</li></ol>
      <div class="rp-row"><button class="rp-primary" data-v="ok">Got it</button><button data-v="hide">Hide the Calendar button</button></div></div>`,
     (bg, done) => bg.querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => done(b.dataset.v)))

@@ -10,7 +10,7 @@ function viewDay(snap) {
       ${loadLine(dayLoad(d, snap), "rp-daysum")}
       ${ADDONS.dayEvents.map((f) => f(d)).join("")}
       ${sectionZones(d, snap, false)}
-      <button class="rp-addblock" data-tbadd="${ymd(d)}">+ Add time block</button>
+      <div class="rp-addrow"><button class="rp-addblock" data-act-global="dayadd" title="Add a task to this day (N)">+ Task</button><button class="rp-addblock" data-tbadd="${ymd(d)}">+ Time block</button></div>
       <div class="rp-foot"><button class="rp-link" data-act-global="openplan">Open this plan in Roam</button></div>
     </div>${ADDONS.dayRail.map((f) => f(snap)).join("")}</div>`;
 }
@@ -817,6 +817,7 @@ function headerHtml(snap) {
       ${["weeks", "months", "schedule", "days"].includes(v) ? `<button class="rp-pill ${showDue() ? "rp-dueon" : ""}" data-act-global="toggledue" title="Show due dates of tasks, projects and milestones on the calendar">◆<span class="rp-tl"> Due dates</span></button>` : ""}
       <span class="rp-cspace"></span>
       ${ADDONS.toolbar.map((f) => f(v)).join("")}
+      ${gettingStartedPill(snap)}
       <button class="rp-pill rp-icon" data-act-global="keys" title="Shortcuts and the Guide (?)">?</button>
       <button class="rp-pill rp-statsbtn ${v === "stats" ? "rp-primary" : ""}" data-view="stats" title="Stats: where your time went">${ICON.pie}<span class="rp-tl"> Stats</span></button>
       <button class="rp-pill rp-undo" data-act-global="undo" ${undoStack.length ? "" : "disabled"} title="${undoStack.length ? `Undo ${esc(undoStack[undoStack.length - 1].label)} (⌘Z)` : "Nothing to undo"}">↶<span class="rp-tl"> Undo</span></button>
@@ -994,10 +995,13 @@ function welcomeSteps(snap) {
     { done: true, title: "Find your tasks", text: `Found ${snap.tasks.length} open TODO${snap.tasks.length === 1 ? "" : "s"} in your graph. Nothing to do here.` },
     { done: !!org.tree, title: "Set up categories and projects", text: "An outline on one page, like Work › Website redesign. Tasks join a project when they mention it.", act: "welcome:setup", btn: "Set up" },
     { done: weekPlanned, title: "Plan this week", text: "Drag tasks and projects from the sidebar onto this week in Weeks.", act: "welcome:weeks", btn: "Open Weeks" },
+    ...(tagsOnTasks(snap).length && !Object.keys(tagStyles()).length
+      ? [{ done: false, optional: true, title: "Choose your tags", text: `${tagsOnTasks(snap).length} tags are on your open tasks. Pick the ones to offer when you type # (optional).`, act: "choosetags", btn: "Choose tags" }]
+      : []),
     { done: blocks, title: "Block out your days", text: "Draw time blocks on Schedule (Deep work, Meetings…), start from a typical week, or skip time blocks and just use morning, afternoon and evening.", act: "welcome:schedule", btn: "Open Schedule" },
   ];
 }
-const welcomeShown = (snap) => !setting("welcomeDone", false) && !welcomeSteps(snap).every((s) => s.done);
+const welcomeShown = (snap) => !setting("welcomeDone", false) && (ui.welcome || !welcomeSteps(snap).every((s) => s.done || s.optional));
 function viewWelcome(snap) {
   const steps = welcomeSteps(snap);
   const next = steps.findIndex((s) => !s.done);
@@ -1007,7 +1011,7 @@ function viewWelcome(snap) {
     <p class="rp-wlede">Plan your to-dos from month to week to day, give each day time blocks, and see where your time went. Your tasks stay plain Roam blocks, right where you wrote them.</p>
     <div class="rp-wsteps">${steps
       .map(
-        (s, i) => `<div class="rp-wstep ${s.done ? "rp-done" : ""}"><span class="rp-wnum">${s.done ? "✓" : i + 1}</span>
+        (s, i) => `<div class="rp-wstep ${s.done ? "rp-done" : ""}"><span class="rp-wnum">${s.done ? "✓" : s.optional ? "+" : i + 1}</span>
         <div class="rp-wtext"><b>${esc(s.title)}</b><div>${esc(s.text)}</div></div>
         ${s.act && !s.done ? `<button class="rp-pill ${i === next ? "rp-primary" : ""}" data-act-global="${s.act}">${s.btn}</button>` : ""}</div>`
       )
@@ -1016,7 +1020,7 @@ function viewWelcome(snap) {
       <div><b>What it writes, and where</b><br>Plans go on year pages like ${p(yearTitle(today().getFullYear()))}. Setup lives on ${p(projectsTitle())} and, if you use them, ${p(`${prefix()}/Tags`)} and ${p(`${prefix()}/People`)}. Your tasks are never moved.</div>
       <div><b>Open it any time</b><br>The button in Roam's top bar, Block &amp; Conquer in the left sidebar${TEST ? "" : ", or ⌘⇧P (Ctrl+Shift+P on Windows)"}.</div>
     </div>
-    <div class="rp-wfoot"><button class="rp-pill" data-act-global="welcome:skip">Skip, I'll look around</button><span>This page goes away once the steps are done, or when you skip it. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
+    <div class="rp-wfoot"><button class="rp-pill" data-act-global="welcome:skip">${welcomeSteps(snapshot()).every((s) => s.done || s.optional) ? "Close" : "Skip, I'll look around"}</button><span>This page goes away once the steps are done, or when you skip it; bring it back from <b>Getting started</b> in the header, or in Settings. Labs (Roadmaps, Collaboration) are in Settings.</span></div>
   </div></div>`;
 }
 
@@ -1069,7 +1073,7 @@ function viewSetup(snap) {
   return `<div class="rp-single rp-scroll"><div class="rp-setup2">
     <div class="rp-setupmain">
       <h2 class="rp-whead">Set up categories and projects</h2>
-      <p class="rp-wlede">They live as an outline on one page, <span class="rp-pagename">${esc(projectsTitle())}</span>. Top-level blocks are categories; the blocks under them are projects, and anything deeper is a milestone. A task joins a project when it mentions it, like <span class="rp-pagename">Send invoice #[[Acme]]</span>, or when it's written on that project's page.</p>
+      <p class="rp-wlede">They live as an outline on one page, <span class="rp-pagename">${esc(projectsTitle())}</span>. Top-level blocks are categories; the blocks under them are projects, and anything deeper is a milestone (these defaults can be changed in each item's menu). A task joins a project when it mentions it, like <span class="rp-pagename">Send invoice #[[Acme]]</span>, or when it's written on that project's page.</p>
       <div class="rp-colhead">Start with</div>
       <div class="rp-starters">${Object.entries(STARTERS)
         .map(([k, s]) => `<button class="rp-starter ${st.set === k ? "rp-on" : ""}" data-act-global="setup:set:${k}" aria-pressed="${st.set === k}"><b>${esc(s.name)}</b><small>${esc(s.note)}</small></button>`)
@@ -1159,4 +1163,12 @@ async function useStarterWeek(k, ws) {
     for (const l of w.days) if (!getDayPlans()[ymd(d)].sections.some((x) => x.label === l)) await createSection(plan.planUid, l);
     await reorderSections(d);
   }
+}
+
+/* Skipped the welcome with steps still to do? A small pill in the header brings it back. */
+function gettingStartedPill(snap) {
+  if (!setting("welcomeDone", false) || ui.view === "process") return "";
+  const st = welcomeSteps(snap).filter((x) => !x.optional);
+  const done = st.filter((x) => x.done).length;
+  return done < st.length ? `<button class="rp-pill" data-act-global="welcome:show" title="Show the welcome and its setup steps">Getting started ${done}/${st.length}</button>` : "";
 }

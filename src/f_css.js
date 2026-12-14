@@ -85,6 +85,8 @@ const CSS = `
 .rp-ac{position:fixed;z-index:100000;min-width:200px;max-width:320px;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(28,34,48,.16);padding:4px;font-family:var(--body);font-size:13px;color:var(--ink);display:flex;flex-direction:column}
 .rp-acitem{display:flex;align-items:center;gap:8px;border:none;background:none;font:inherit;color:inherit;text-align:left;padding:5px 8px;border-radius:6px;cursor:pointer}
 .rp-acitem.rp-on{background:var(--accent-soft)}
+.rp-acchoose{border-top:1px solid var(--rule)!important;border-radius:0 0 6px 6px!important;color:var(--accent);font-size:12.5px}
+.rp-tagcands{max-height:260px;overflow:auto;margin:10px 0 14px}
 .rp-acitem .rp-tagchip{margin-left:0;cursor:pointer}
 .rp-acitem small{margin-left:auto;color:var(--ink-3);font-size:11px}
 .rp-tagchip{display:inline-flex;align-items:center;gap:3px;font:inherit;font-size:11.5px;font-weight:500;line-height:18px;padding:0 7px;margin-left:5px;border:none;border-radius:999px;background:var(--tbg);color:var(--tink);vertical-align:1px;cursor:pointer;white-space:nowrap}
@@ -315,6 +317,8 @@ const CSS = `
 .rp-stfoot{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--ink-2)}
 .rp-keys{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;margin:8px 0 14px;font-size:13px}
 .rp-keys .rp-cap{position:static;opacity:1;display:inline-block;margin-right:3px;font-size:11px;padding:2px 5px}
+.rp-addrow{display:flex;gap:8px}
+.rp-addrow .rp-addblock{flex:1}
 .rp-unfiled{display:flex;align-items:center;gap:12px;max-width:760px;box-sizing:border-box;margin:0 0 10px;padding:10px 14px;border-radius:10px;background:var(--amber-soft);border:1px solid color-mix(in srgb, var(--amber) 40%, transparent);font-size:13.5px;color:var(--ink)}
 .rp-unfiled>span{flex:1;min-width:0}
 .rp-setup{max-width:620px;margin:40px auto;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:22px 26px;line-height:1.55}
@@ -556,7 +560,7 @@ const CSS = `
 /* v0.16: actions float over the text instead of pushing it */
 .rp-hastimer .rp-actions{position:absolute;right:78px;top:50%;transform:translateY(-50%);box-shadow:-10px 0 10px var(--chip-hover);background:var(--chip-hover);padding:1px 2px;align-self:auto}
 .rp-bcol .rp-card{flex-wrap:nowrap}
-.rp-bcol .rp-actions{position:absolute;right:4px;top:3px;flex-basis:auto;flex-wrap:nowrap;padding:1px 2px;background:var(--chip-hover);box-shadow:-10px 0 10px var(--chip-hover)}
+.rp-bcol .rp-actions{position:absolute;right:4px;top:3px;flex-basis:auto;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 8px);box-sizing:border-box;padding:1px 2px;background:var(--chip-hover);box-shadow:-10px 0 10px var(--chip-hover)}
 /* due markers */
 .rp-pill.rp-dueon{border-color:var(--warn);color:var(--warn);background:var(--warn-soft)}
 .rp-duemk{display:inline-block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10.5px;line-height:15px;padding:0 5px;border-radius:4px;

@@ -126,7 +126,7 @@ function cardHtml(taskUid, snap, opts, { task, raw, done, text, tags, e, actionH
       data-task="${esc(taskUid)}" data-entry="${esc(e ? e.uid : "")}" data-kind="${esc(opts.kind || "")}"
       data-pool="${esc(opts.poolTitle || "")}" data-sessions="${e && e.sessions && e.sessions.length ? 1 : 0}" ${opts.attrs || ""}>
     ${crumbs}<input type="checkbox" class="rp-check" data-act="check" ${done ? "checked" : ""} aria-label="Done">
-    <div class="rp-main"><div class="rp-text">${esc(text)}${tags && tags.length ? tagChips(tags) : ""}${ctx}</div>${page || chips ? `<div class="rp-meta">${page}${chips}</div>` : ""}</div>
+    <div class="rp-main"><div class="rp-text">${esc(text)}${tags && tags.length ? tagChips(tags) : ""}</div>${page || chips || ctx ? `<div class="rp-meta">${page}${chips}${ctx}</div>` : ""}</div>
     ${actionHtml ? `<div class="rp-actions">${actionHtml}</div>` : ""}${timer}
   </div>`;
 }

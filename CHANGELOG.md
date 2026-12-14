@@ -3,6 +3,11 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
+- Getting started: after skipping the welcome, a Getting started pill in the header (while steps are left) or Settings › Show the welcome brings it back.
+- Tags for # suggestions: pick which tags on your open tasks to offer (or add them all), from the welcome, Settings, or the # list itself.
+- Today: + Task and + Time block side by side at the bottom, and N jumps to adding a task.
+- Cards: the notes/subtasks button sits on the detail line, so hover buttons never cover it.
+- Master list by due date: hover buttons stay inside the card (they wrap on narrow cards).
 - First run: a new graph opens on a welcome with four steps that tick themselves off (find your tasks, set up projects, plan this week, block out your days), what Block & Conquer writes and where, and Skip.
 - Setup: the Projects page starts from a neutral set (Work and life, Student, Freelance, or empty), can bring in the pages your open tasks mention most (or are written on) as projects, dragged onto the category each belongs to, and shows the outline it will make; its categories can be renamed, added or removed right there, and starter projects left out. After setup, the Master list says how many open tasks aren't in a project and points old ones to Triage.
 - Schedule: an empty Schedule offers a starter week (Focused, Simple) or no time blocks at all: parts of the day (Morning, Afternoon, Evening, or your own) replace Anytime as the default sections.

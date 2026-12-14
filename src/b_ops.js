@@ -1218,6 +1218,32 @@ const TAG_EMOJIS = [
   ["✈️", "Travel", "flight plane trip"], ["🧳", "Packing", "luggage suitcase"], ["🚗", "Car", "drive"], ["🚆", "Commute", "train"], ["🗺️", "Plan a trip", "map"], ["🌍", "Abroad", "world globe"],
 ];
 const TAG_EMOJI_CHARS = TAG_EMOJIS.map((x) => x[0]);
+/* Tags already on your open tasks that aren't on the Tags page yet, most used first. */
+function tagsOnTasks(snap) {
+  const known = tagStyles();
+  const counts = new Map();
+  for (const t of snap.tasks) {
+    const tags = [];
+    plain(t.raw, tags);
+    for (const n of tags) if (!known[n.toLowerCase()]) counts.set(n, (counts.get(n) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
+}
+/* Pick which of them # should offer: tick some, or add them all. */
+function chooseTags() {
+  const found = tagsOnTasks(snapshot());
+  if (!found.length) return toast("Every tag on your open tasks is already on the Tags page."), Promise.resolve();
+  return modal(
+    `<div class="rp-narrow"><div class="rp-modal-title">Tags for # suggestions</div>
+     <div>These tags are on your open tasks. Tick the ones you want offered when you type <b>#</b>; they're added to the ${esc(tagsTitle())} page, where each gets a color.</div>
+     <div class="rp-cands rp-tagcands">${found.map((t) => `<label class="rp-cand"><input type="checkbox" value="${esc(t.name)}">${tagChip(t.name, true)} <span>${t.count}</span></label>`).join("")}</div>
+     <div class="rp-row"><button class="rp-primary" data-v="checked">Add checked</button><button data-v="all">Add all ${found.length}</button><span class="rp-cspace"></span><button data-v="">Not now</button></div></div>`,
+    (bg, done) => bg.querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => done(b.dataset.v === "checked" ? [...bg.querySelectorAll(".rp-tagcands input:checked")].map((x) => x.value) : b.dataset.v === "all" ? found.map((t) => t.name) : null)))
+  ).then((names) => {
+    if (!names || !names.length) return;
+    return act(() => rememberTags(names.map((n) => (/^[\w\-/]+$/.test(n) ? `#${n}` : `#[[${n}]]`))), "add tags");
+  });
+}
 /* A tag's color or icon on the Block & Conquer/Tags page (value "" takes it off). */
 async function setTagStyle(name, key, value) {
   const page = await ensurePage(tagsTitle());
