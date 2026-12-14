@@ -62,9 +62,11 @@ function rmDone(snap) {
       titles
     );
     for (const [s, pt] of rows) {
-      if (pt === projectsTitle()) continue;
+      if (pt === projectsTitle() || !DONE_RE.test(s)) continue; // done tasks, not blocks that just mention [[DONE]]
       const links = [...s.matchAll(/\[\[([^\]]+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
-      const n = [...links, pt].map((t) => nodeByTitle(org, t)).find(Boolean);
+      // The deepest stage it names (a task tagged with a project and its milestone counts for the milestone), else its page.
+      const named = links.map((t) => nodeByTitle(org, t)).filter(Boolean);
+      const n = named.length ? named.reduce((a, c) => (c.depth > a.depth ? c : a)) : nodeByTitle(org, pt);
       if (n) (by[n.uid] = by[n.uid] || []).push(parseEstimate(s) || 0);
     }
   } catch (e) {}
@@ -203,7 +205,7 @@ async function rmSetTag(n, tag) {
   await updateBlock(n.uid, s);
 }
 async function rmSetEstimate(s, mins) {
-  let str = getString(s.node.uid).replace(EST_RE, "$1").replace(/\s{2,}/g, " ");
+  let str = stripEstimate(getString(s.node.uid)).replace(/\s{2,}/g, " ");
   if (mins) {
     const dm = str.match(DUE_STRIP_RE) || str.match(TYPE_TAG_RE);
     str = dm ? str.replace(dm[0], ` ~${estText(mins)}${dm[0]}`) : `${str.trimEnd()} ~${estText(mins)}`;
@@ -487,7 +489,8 @@ function rmWeeksView(rm, snap) {
   // week's plan stays quiet behind it.
   const titles = [], walk = (n) => { titles.push(n.title); n.children.forEach(walk); };
   walk(rm.node);
-  const q = (v) => `"${String(v).replace(/[\\"<]/g, "")}"`;
+  // Graph text inside a selector: CSS.escape keeps quotes, newlines and "</style>" from breaking out (and still matches).
+  const q = (v) => `"${window.CSS.escape(String(v))}"`;
   const mineSel = [...nodeTasks(rm.node).map((x) => `[data-task=${q(x.uid)}]`), ...titles.map((x) => `[data-project=${q(x)}],.rp-mchip[title=${q(x)}]`)].join(",");
   const style = `<style>#${PANEL_ID} .rp-rmweeks :is(${mineSel}){background:var(--rm-soft);border-color:var(--rm-line)}
     #${PANEL_ID} .rp-rmweeks .rp-tasks > :is(.rp-card,.rp-proj):not(:is(${mineSel})){opacity:.5}
@@ -683,7 +686,7 @@ async function rmClick(t) {
     const { rm, s } = rmFindStage(el.dataset.rmkeep);
     if (!rm) return true;
     ui.rmDismissed = { ...(setting("rmDismissed", {}) || {}), ...(ui.rmDismissed || {}), [s.node.uid]: weekTitle(today()) };
-    extAPI.settings.set("rmDismissed", ui.rmDismissed);
+    setSetting("rmDismissed", ui.rmDismissed);
     act(() => rmNote(rm.node, `${s.label}: kept its dates (its pace pointed to ${shortDate(s.fc.to)})`), "keep the dates");
     return true;
   }
@@ -756,8 +759,8 @@ RM_LAB.click.push((t) => {
     }
   }
   if (!t.closest("[data-rmsel],[data-rmview],[data-rmweeks],[data-rmstage],[data-rmopen],[data-rmgo],[data-rmkeep],[data-rmmove],[data-rmact],[data-rmarch],[data-rmunarch],[data-rmplace]")) return false;
-  rmClick(t);
-  return true;
+  // Handled; an error in it still reaches the lab's guard (which turns the lab off) instead of getting lost.
+  return rmClick(t).then(() => true);
 });
 RM_LAB.change.push((el) => {
   let r;
@@ -917,7 +920,9 @@ function rmMouseDown(e) {
     bar.style.left = `${(daysBetween(ax0(track), d.from) / span) * 100}%`;
     bar.style.width = `${((daysBetween(d.from, d.to) + 1) / span) * 100}%`;
     act(async () => {
-      await rmSetPlan(s, d.from, d.to);
+      // Dragging only the end keeps how the stage starts (a date, or after another stage).
+      if (mode === "r") await setNodeDue(s.node, d.to);
+      else await rmSetPlan(s, d.from, d.to);
       await rmNote(rm.node, `${s.label} moved to ${shortDate(d.from)} → ${shortDate(d.to)}`);
     }, "move stage");
   };
@@ -925,16 +930,17 @@ function rmMouseDown(e) {
   document.addEventListener("mousemove", move, true);
   document.addEventListener("mouseup", up, true);
 }
+const rmMouseDownGuarded = labGuard(RM_LAB, rmMouseDown);
 const ax0 = (track) => parseYmd(track.dataset.rma);
 RM_LAB.load.push(() => {
   NODE_QUIET_TAGS.add("roadmap");
   NODE_QUIET_TAGS.add("roadmap-archived");
-  document.addEventListener("mousedown", rmMouseDown, true);
+  document.addEventListener("mousedown", rmMouseDownGuarded, true);
 });
 RM_LAB.unload.push(() => {
   NODE_QUIET_TAGS.delete("roadmap");
   NODE_QUIET_TAGS.delete("roadmap-archived");
-  document.removeEventListener("mousedown", rmMouseDown, true);
+  document.removeEventListener("mousedown", rmMouseDownGuarded, true);
 });
 
 RM_LAB.settings.push(

@@ -326,7 +326,8 @@ function weekBlockTotals(ws, snap) {
     for (const s of secs) {
       if (s.start == null) continue;
       const k = colorKey(s.name);
-      (totals[k] = totals[k] || { name: s.name, mins: 0 }).mins += s.end - s.start;
+      // A block written backwards (14:00-13:00) or across midnight adds nothing rather than taking time away.
+      (totals[k] = totals[k] || { name: s.name, mins: 0 }).mins += Math.max(0, s.end - s.start);
     }
   }
   return totals;
@@ -753,6 +754,8 @@ function statsGoals(r, d, tree) {
     return (g.mins * days) / monthDays(every);
   };
   const push = (name, mins, g, kind, color, every) => {
+    // A weekdays-only goal on a weekend day (or weekend days only) has nothing to measure.
+    if (!wdCount(r.from, r.to, every)) return;
     const elapsed = elapsedOf(every);
     const target = Math.round(scale(g, every));
     const rule = `${kind === "goal" ? "goal" : "limit"} ${estText(g.mins)} a ${g.per}`;
@@ -978,12 +981,22 @@ function render() {
 }
 
 /* Run one user action as a single undoable step. */
-async function act(fn, label = "last change") {
+/* One action at a time: a second click while the first is still writing waits its turn, so each records its own
+ * undo step. Resolves to what fn returned (undefined if it failed). */
+let actQueue = Promise.resolve();
+function act(fn, label = "last change") {
+  const run = () => actOne(fn, label);
+  const p = actQueue.then(run, run);
+  actQueue = p.catch(() => {});
+  return p;
+}
+async function actOne(fn, label) {
   invalidate();
   txn = [];
   tagScan = [];
+  let out;
   try {
-    await fn();
+    out = await fn();
     if (tagScan.length) {
       const lines = tagScan;
       tagScan = [];
@@ -991,6 +1004,8 @@ async function act(fn, label = "last change") {
     }
   } catch (e) {
     console.error("[block-and-conquer]", e);
+    // Whatever was written before the error stays undoable as this step.
+    toast(`Couldn't finish: ${label}${txn.length ? " (Undo takes back what was done)" : ""}`);
   }
   if (txn.length) {
     undoStack.push({ label, ops: txn });
@@ -1000,8 +1015,15 @@ async function act(fn, label = "last change") {
   invalidate();
   render();
   scheduleTTSync();
+  return out;
 }
-async function undo() {
+// Undo waits for an action still writing, so it takes back that one.
+function undo() {
+  const p = actQueue.then(undoOne, undoOne);
+  actQueue = p.catch(() => {});
+  return p;
+}
+async function undoOne() {
   const step = undoStack.pop();
   if (!step) return;
   for (const op of [...step.ops].reverse()) {
@@ -1203,7 +1225,7 @@ const STARTER_WEEKS = {
 function starterWeekCard(tpls, def) {
   if (tpls.length || def || setting("starterDone", false) || String(setting("defaultSections", "Anytime")).trim() !== "Anytime") return "";
   const bars = (w) =>
-    `<div class="rp-stmini" aria-hidden="true">${[...Array(5)].map(() => `<div>${w.days.map((l) => { const b = parseBlock(l); return `<i class="rp-c-${w.colors[b.name.toLowerCase()] || "slate"}" style="flex:${(b.end - b.start) / 30}"></i>`; }).join("")}</div>`).join("")}</div>`;
+    `<div class="rp-stmini" aria-hidden="true">${[...Array(5)].map(() => `<div>${w.days.map((l) => { const b = parseBlock(l); return `<i class="rp-c-${w.colors[b.name.toLowerCase()] || "slate"}" style="flex:${Math.max(0, b.end - b.start) / 30}"></i>`; }).join("")}</div>`).join("")}</div>`;
   const opt = (k, title, note, mini) => `<button class="rp-starter" data-act-global="starter:${k}"><b>${title}</b><small>${note}</small>${mini}</button>`;
   return `<div class="rp-stweek"><div><b>Start from a typical week</b><br><span>Time blocks are the shape of your day, and tasks go inside them. Pick a starting point for Monday to Friday: it's saved as a template and made your default, and every block can be moved, stretched or renamed. Days without blocks get your default sections, <b>Anytime</b> to start with: for tasks you'll do that day, at no set time.</span></div>
     <div class="rp-stopts">${opt("focused", "Focused", STARTER_WEEKS.focused.note, bars(STARTER_WEEKS.focused))}${opt("simple", "Simple", STARTER_WEEKS.simple.note, bars(STARTER_WEEKS.simple))}

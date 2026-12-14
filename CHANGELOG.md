@@ -2,7 +2,32 @@
 
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
-## v0.7.14 (Dec 14, 2026), current
+## v0.7.15 (Dec 14, 2026), current
+Fixes from a code review. To go back to before them, use v0.7.14.
+- Year's end: in the first days of January, while the week still started in December, tasks planned for this week show as planned, can be unplanned, and moving them to another week no longer leaves a copy behind.
+- Two quick clicks (say, checking off two tasks) are done one after the other, so each gets its own Undo step. If a change can't be finished, a message says so, and Undo takes back whatever part of it was done.
+- Planning, due dates and projects set from a Roam block (command palette or right-click) can be undone, and update the planner and the Time Tracker mirror like anything else. So can creating the day plan when you open it from Today.
+- Undo after deleting a time block or a task brings it back as a heading, and collapsed, if it was one.
+- Deleting a task (or Keep block, remove to-do): a day entry with time written on its own line keeps it as a record.
+- Deleting a time block when the default day sections all have times (9:00-12:00 Morning…) no longer stops halfway; its tasks go to an untimed section.
+- Applying a template that leaves some days empty (weekends, in Focused week) no longer adds an empty Day plan and daily note to those days.
+- Editing a task written with the short {{TODO}} no longer adds a second checkbox. Renaming a project or milestone written as plain text can't change its checkbox, and a name with $ in it stays as typed.
+- A task that refers to itself (or two that refer to each other) no longer breaks the planner.
+- Stats: a weekdays-only goal or limit is left out on a weekend day, instead of showing 6000% or "met" with nothing done.
+- A time block written backwards or across midnight (14:00-13:00, 23:00-01:00) no longer takes time off the day's and week's totals.
+- Stats, same point last period: a session still running at that point counts only up to it. A timer running past midnight still counts in today's Stats.
+- due 2/30 or due 13/5 isn't taken as a date (it used to roll over into another month).
+- A lone ~ in a project or stage name stays; only estimates like ~45m come off.
+- Roadmaps: a done task tagged with a project and its milestone counts for the milestone; dragging only a stage's end keeps how it starts (after another stage, or its date); blocks that just mention [[DONE]] don't count as done tasks (in Collaboration either).
+- Calendar event links and people's photos open only web addresses; graph text in Roadmaps' and Collaboration's styles is escaped.
+- Faster in a big graph: day plans are read once per change instead of several times each; project tags come off task text with two patterns instead of two per project; the floating timer reads only today's and yesterday's plans; Collaboration's Mine + progress counts only done tasks in projects.
+- Time Tracker mirror: no extra moves after each sync, and blocks with longer uids are recognised.
+- Turning Block & Conquer off also removes Start or stop the timer from Roam's block menu, and its timers. Left open past midnight, it watches the new day's note for timers. The top-bar button appears even when Roam draws its top bar late.
+- Switches in the planner (due dates, default template, hidden tags, the budget) take effect on the first click.
+- Labs: Collaboration reads Owner and Watching lines only while it's on, and how people are written falls back to [[{name}]] while the setting has no {name}; an error in Roadmaps' or Calendar's dragging turns that lab off cleanly; Calendar no longer gives up fetching a week while another is loading.
+- `test/unit.mjs`: tests for dates, parsing and Stats arithmetic (`node --test test/unit.mjs` after `./build.sh`; no dependencies).
+
+## v0.7.14 (Dec 14, 2026)
 - Dark mode reads better on ordinary external monitors, keeping its glassy look: muted text (dates, estimates, breadcrumbs, hints) goes from 3.9:1 to 5.6:1 contrast and secondary text to 9:1, borders and day lines are a hair stronger, and faded cards fade less. The autocomplete menu and the due pill in the new-task box now follow dark mode too.
 - Breadcrumbs: planned projects and milestones get one too, not only tasks. With Full path a project shows its category and a milestone its category › project; with Project, a milestone shows its project.
 - Projects and milestones on plans: the ⋯ menu and context buttons work again when you click their icon (they read the project from the icon, which doesn't carry it, so nothing opened).

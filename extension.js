@@ -1,5 +1,5 @@
 /*
- * Block & Conquer v0.7.14
+ * Block & Conquer v0.7.15
  * A planning layer for Roam Research.
  *
  *  Tasks        every open {{[[TODO]]}} in the graph, wherever it was written.
@@ -17,7 +17,7 @@
  *               ("9:00-11:00 Deep work"); grandchildren are ((task)) entries.
  *  Timers       child blocks of a day entry, Time Tracker format: `10:05` - `10:40` (**35'**)
  */
-const VERSION = "0.7.14";
+const VERSION = "0.7.15";
 const REPO_URL = "https://github.com/ymshulman/roam-block-and-conquer";
 /* Add-ons (the labs branch) plug in here instead of editing core code:
  * toolbar: [(view) => html]          buttons before Stats
@@ -135,12 +135,16 @@ const DAY_PLAN = "Day plan";
 
 const TODO_RE = /^\{\{\[\[TODO\]\]\}\}\s*|^\{\{TODO\}\}\s*/;
 const DONE_RE = /^\{\{\[\[DONE\]\]\}\}\s*|^\{\{DONE\}\}\s*/;
+// The checkbox at the start of a line, either way Roam writes it ({{[[TODO]]}} or {{TODO}}), open or done.
+const BOX_RE = /^\s*\{\{(?:\[\[)?(?:TODO|DONE)(?:\]\])?\}\}\s*/;
 // Inline due dates: "due [[December 20th, 2026]]" (also "due: [[…]]" and the older "📅 [[…]]").
 const DUE_RE = /(?:📅|\bdue:?)\s*\[\[([^\]]+)\]\]/i;
 const DUE_STRIP_RE = /\s*(?:📅|\bdue:?)\s*\[\[[^\]]+\]\]/gi;
 const SOMEDAY_RE = /\s*#someday\b/gi;
 // Time estimates on a task line: ~15m, ~1h, ~1h30m, ~1.5h.
 const EST_RE = /(^|\s)~(?!~)\s?(?:(\d+(?:[.,]\d+)?)\s?h)?\s?(?:(\d+)\s?m(?:in)?)?(?=$|[\s.,;)])/gi;
+// Takes estimates off a line; a lone ~ (as in "~ 50 people") isn't one and stays.
+const stripEstimate = (s) => String(s ?? "").replace(EST_RE, (m, sp, h, mm) => (h || mm ? sp : m));
 const REF_RE = /\(\(([^()\s]+)\)\)/;
 const ELAPSED_RE = /\(\*\*(?:(\d+)\s*h\s*)?(\d+)\s*'\*\*\)/g;
 const OPEN_SESSION_RE = /^`(\d{1,2}):(\d{2})`\s*$/;
@@ -268,6 +272,14 @@ function weekStartOf(d) {
   x.setHours(0, 0, 0, 0);
   return addDays(x, -((x.getDay() - ws + 7) % 7));
 }
+/* Year pages that can hold plans from this week on: the current week can start on last year's page (Jan 1 in a week
+ * that began in December), and the dates passed in add their own years. */
+function planYears(...dates) {
+  const t = today();
+  const ys = [weekStartOf(t).getFullYear(), t.getFullYear(), t.getFullYear() + 1];
+  for (const d of dates) if (d) ys.push(weekStartOf(d).getFullYear(), d.getFullYear());
+  return [...new Set(ys)];
+}
 const monthKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 /* Month and week plans are blocks on the year page, addressed by key: "m:2026-12", "w:2026-11-29". */
 const weekTitle = (d) => `w:${ymd(weekStartOf(d))}`;
@@ -331,6 +343,8 @@ const q = (query, ...args) => api().data.q(query, ...args);
 const gen = () => api().util.generateUID();
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Links from outside the graph's own text (calendar events, photos) open only if they're web addresses.
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "");
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function getString(uid) {
@@ -353,11 +367,16 @@ function parentOf(uid) {
   const r = q("[:find ?pu ?o :in $ ?u :where [?b :block/uid ?u] [?p :block/children ?b] [?p :block/uid ?pu] [?b :block/order ?o]]", uid);
   return r.length ? { parent: r[0][0], order: r[0][1] } : null;
 }
+// What a deleted block needs to come back as it was: its text, heading and whether it was collapsed.
 function subtree(uid) {
-  return { uid, string: getString(uid) ?? "", children: childrenOf(uid).map((c) => subtree(c.uid)) };
+  const r = api().data.pull("[:block/string :block/heading :block/open]", [":block/uid", uid]) || {};
+  return { uid, string: r[":block/string"] ?? "", heading: r[":block/heading"], open: r[":block/open"], children: childrenOf(uid).map((c) => subtree(c.uid)) };
 }
 async function restoreTree(node, parent, order) {
-  await api().data.block.create({ location: { "parent-uid": parent, order }, block: { uid: node.uid, string: node.string } });
+  const block = { uid: node.uid, string: node.string };
+  if (node.heading) block.heading = node.heading;
+  if (node.open === false) block.open = false;
+  await api().data.block.create({ location: { "parent-uid": parent, order }, block });
   for (let i = 0; i < node.children.length; i++) await restoreTree(node.children[i], node.uid, i);
 }
 
@@ -416,19 +435,30 @@ function childrenOf(uid) {
 }
 
 let hierTitles = [];
+// Every project tag in two patterns (#[[Title]] and #Title), rebuilt when the titles change, so plain() doesn't
+// build two regexes per title on every call.
+let hierRes = [];
+function setHierTitles(titles) {
+  hierTitles = titles;
+  const list = [...new Set(titles.filter(Boolean))].sort((a, b) => b.length - a.length);
+  const bare = list.filter((h) => /^[\w\-/]+$/.test(h));
+  hierRes = [
+    list.length && new RegExp(`\\s*#\\[\\[(?:${list.map(reEsc).join("|")})\\]\\]`, "g"),
+    bare.length && new RegExp(`\\s*#(?:${bare.map(reEsc).join("|")})(?![\\w\\-/])`, "g"),
+  ].filter(Boolean);
+}
 /* Plain text for display: drop checkbox, inline due/someday and project tags; resolve one level of block refs. */
-function plain(s, tags = null) {
+function plain(s, tags = null, depth = 0) {
   if (!s) return "";
   // Hide inline due marks only when the link really is a date ("due [[Steve]]" stays as written).
-  let t = s.replace(TODO_RE, "").replace(DONE_RE, "").replace(DUE_STRIP_RE, (m) => (titleToDate(m.match(/\[\[([^\]]+)\]\]/)[1]) ? "" : m)).replace(SOMEDAY_RE, "").replace(EST_RE, (m, sp, h, mm) => (h || mm ? sp : m));
-  for (const h of hierTitles) {
-    t = t.replace(new RegExp(`\\s*#\\[\\[${reEsc(h)}\\]\\]`, "g"), "");
-    if (/^[\w\-/]+$/.test(h)) t = t.replace(new RegExp(`\\s*#${reEsc(h)}(?![\\w\\-/])`, "g"), "");
-  }
+  let t = s.replace(TODO_RE, "").replace(DONE_RE, "").replace(DUE_STRIP_RE, (m) => (titleToDate(m.match(/\[\[([^\]]+)\]\]/)[1]) ? "" : m)).replace(SOMEDAY_RE, "");
+  t = stripEstimate(t);
+  for (const re of hierRes) t = t.replace(re, "");
   t = t.replace(/\[([^\]]*)\]\(\(\(([^()\s]+)\)\)\)/g, "$1");
   t = t.replace(/\(\(([^()\s]+)\)\)/g, (m, uid) => {
-    const r = getString(uid);
-    return r == null ? m : plain(r);
+    // One level only: a block that refers to itself (or two that refer to each other) would never end.
+    const r = depth ? null : getString(uid);
+    return r == null ? m : plain(r, null, depth + 1);
   });
   for (const f of ADDONS.strip) {
     const r = f(t); // a lab can take its own tags out of the text (Collaboration: people)
@@ -553,7 +583,7 @@ function setColorFor(name, color) {
   const m = { ...colorMap() };
   if (color) m[colorKey(name)] = color;
   else delete m[colorKey(name)];
-  extAPI.settings.set("blockColors", m);
+  setSetting("blockColors", m);
 }
 const colorCls = (name) => (colorFor(name) ? `rp-c-${colorFor(name)}` : "");
 
@@ -613,15 +643,28 @@ function getTasks() {
     });
 }
 
-/* All day plans: { "2026-12-02": { date, planUid, sections:[{uid,label,order,start,end,name,entries}] } } */
-function getDayPlans() {
-  const plans = {};
+/* All day plans: { "2026-12-02": { date, planUid, sections:[{uid,label,order,start,end,name,entries}] } }
+ * Read once until the graph changes (shared by every caller; nobody changes what it returns). With days, only those
+ * days' plans, read fresh (the floating timer looks at today and yesterday every 30 seconds). */
+function getDayPlans(days = null) {
   const labels = !planTag() ? [DAY_PLAN] : planUntagged() ? [dayPlanLabel(), DAY_PLAN] : [dayPlanLabel()];
-  const planRows = q(
-    `[:find ?puid ?pt ?s :in $ [?s ...] :where [?plan :block/string ?s]
-      [?plan :block/uid ?puid] [?plan :block/page ?pg] [?pg :node/title ?pt]]`,
-    labels
-  );
+  if (!days) return cached(`dayPlans:${labels.join("|")}`, () => readDayPlans(labels, null));
+  return readDayPlans(labels, days.map(dayUid));
+}
+function readDayPlans(labels, pageUids) {
+  const plans = {};
+  const planRows = pageUids
+    ? q(
+        `[:find ?puid ?pt ?s :in $ [?s ...] [?pgu ...] :where [?pg :block/uid ?pgu] [?pg :node/title ?pt]
+          [?plan :block/page ?pg] [?plan :block/string ?s] [?plan :block/uid ?puid]]`,
+        labels,
+        pageUids
+      )
+    : q(
+        `[:find ?puid ?pt ?s :in $ [?s ...] :where [?plan :block/string ?s]
+          [?plan :block/uid ?puid] [?plan :block/page ?pg] [?pg :node/title ?pt]]`,
+        labels
+      );
   const byUid = {};
   // A tagged plan wins over an untagged one on the same day.
   planRows.sort((a, b) => labels.indexOf(b[2]) - labels.indexOf(a[2]));
@@ -960,13 +1003,13 @@ function getTree() {
     roots.splice(roots.indexOf(r), 1);
   }
   sortRec(roots, 0, null);
-  hierTitles = Object.values(nodes).map((n) => n.title);
+  setHierTitles(Object.values(nodes).map((n) => n.title));
   const quiet = [...NODE_QUIET_TAGS].map((t) => new RegExp(`\\s*#(?:\\[\\[)?${reEsc(t)}(?:\\]\\])?(?![\\w\\-/])`, "gi"));
   for (const n of Object.values(nodes)) {
     // An estimate on the line (~24h) is the node's; tags add-ons keep there (#roadmap) aren't part of its name.
     n.estimate = parseEstimate(n.raw);
     n.tags = [...n.raw.matchAll(/(?:^|\s)#(?:\[\[([^\]]+)\]\]|([\w\-/]+))/g)].map((m) => (m[1] || m[2]).toLowerCase());
-    let core = entryCore(n.raw).replace(EST_RE, "$1");
+    let core = stripEstimate(entryCore(n.raw));
     for (const re of quiet) core = core.replace(re, "");
     n.label = core.replace(/#?\[\[([^\]]+)\]\]/g, "$1").replace(/\*\*|__/g, "").trim();
     n.type = n.tag || typeByDepth(n.depth);
@@ -1216,7 +1259,7 @@ async function syncStart(taskUid) {
 async function setEstimate(uid, mins) {
   const s = getString(uid);
   if (s == null) return;
-  let n = s.replace(EST_RE, (m, sp, h, mm) => (h || mm ? sp : m)).replace(/ {2,}/g, " ").replace(/\s+$/, "");
+  let n = stripEstimate(s).replace(/ {2,}/g, " ").replace(/\s+$/, "");
   if (mins) n = `${n} ~${estText(mins)}`;
   if (n !== s) await updateBlock(uid, n);
 }
@@ -1442,9 +1485,9 @@ async function deleteTimeBlock(date, sec) {
     const plan = getDayPlans()[ymd(date)];
     let to = plan.sections.find((s) => s.uid !== sec.uid && s.start == null);
     if (!to) {
-      const label = String(setting("defaultSections", "Anytime")).split(",").map((x) => x.trim()).filter(Boolean)[0] || "Anytime";
-      await createSection(plan.planUid, label);
-      to = getDayPlans()[ymd(date)].sections.find((s) => s.label === label && s.start == null);
+      // The first default section without a time (Anytime, or a part of the day), never a timed one.
+      const label = String(setting("defaultSections", "Anytime")).split(",").map((x) => x.trim()).find((x) => x && parseBlock(x).start == null) || "Anytime";
+      to = { uid: await createSection(plan.planUid, label) };
     }
     for (const e of sec.entries) await moveBlock(e.uid, to.uid, "last");
   }
@@ -1500,6 +1543,8 @@ async function loadTemplate(tpl, ws, mode) {
   for (let i = 0; i < 7; i++) {
     const d = addDays(ws, i);
     const labels = templateDay(tpl, d) || [];
+    // A day the template leaves empty gets no new Day plan (and no new daily note); one already there is still cleared.
+    if (!labels.length && (mode !== "replace" || !getDayPlans()[ymd(d)])) continue;
     const plan = await ensureDayPlan(d, { empty: true });
     if (mode === "replace") for (const s of plan.sections) if (!s.entries.length) await deleteBlock(s.uid);
     const now = getDayPlans()[ymd(d)];
@@ -1656,7 +1701,7 @@ function pickDate(title, allowClear, current) {
 }
 /* Change an entry on the Projects page to a category, project or milestone (by its tag; checkbox follows). */
 async function setNodeType(n, type) {
-  let s = n.raw.replace(new RegExp(TYPE_TAG_RE.source, "gi"), "").trim();
+  let s = (getString(n.uid) ?? n.raw).replace(new RegExp(TYPE_TAG_RE.source, "gi"), "").trim();
   if (type === "category") s = s.replace(TODO_RE, "").replace(DONE_RE, "").trim();
   else if (!TODO_RE.test(s) && !DONE_RE.test(s)) s = `{{[[TODO]]}} ${s}`;
   // A top-level entry is a category by default, so it needs no tag.
@@ -1691,7 +1736,7 @@ async function setPlan(uid, level, date, opts = {}) {
     if (level === "week") return key === weekTitle(date);
     return !opts.removeSpecific; // planning a month: weeks are more specific
   };
-  for (const y of new Set([t.getFullYear(), t.getFullYear() + 1, date ? date.getFullYear() : t.getFullYear()]))
+  for (const y of planYears(date))
     for (const c of yearIndex(y).containers) {
       const isM = c.key.startsWith("m:");
       if (keyStart(c.key) < (isM ? curMonth : curWeek)) continue;
@@ -1735,7 +1780,9 @@ function askGeneral(specific, target) {
  * Mirror blocks have uids "bc-" + the Projects-page block's uid, so they're recognisable and stable
  * (Time Tracker can match by text, page ref or block ref; renames carry over). Writes skip undo on purpose. */
 const TT_PAGE = "roam/depot/time tracker";
-const isMirror = (uid) => uid.length === 12 && uid.startsWith("bc-");
+// Mirrors of Roam's 9-character uids are 12 long; longer for imported blocks with longer uids. A block of the user's own
+// (9 characters) can't be mistaken for one.
+const isMirror = (uid) => uid.length >= 12 && uid.startsWith("bc-");
 let ttBusy = false;
 let ttAgain = false;
 let ttTimer = null;
@@ -1785,7 +1832,9 @@ async function syncTimeTracker() {
           }
         }
       }
-      // Keep the user's own blocks first, then ours in the Projects page's order.
+      // Keep the user's own blocks first, then ours in the Projects page's order. Read fresh: the writes above
+      // skip the helpers, so the cached children are from before them.
+      invalidate();
       const kids = childrenOf(parentUid);
       const ours = kids.filter((k) => isMirror(k.uid)).map((k) => k.uid);
       const order = open.map((n) => `bc-${n.uid}`);
@@ -1804,6 +1853,7 @@ async function syncTimeTracker() {
   } catch (e) {
     console.error("[block-and-conquer] time tracker sync", e);
   } finally {
+    invalidate();
     ttBusy = false;
     if (ttAgain) {
       ttAgain = false;
@@ -1817,19 +1867,24 @@ async function syncTimeTracker() {
 function taskFootprint(uid) {
   const t = today();
   const pools = [];
-  for (const y of new Set([t.getFullYear() - 1, t.getFullYear(), t.getFullYear() + 1]))
+  for (const y of new Set([t.getFullYear() - 1, ...planYears()]))
     for (const c of yearIndex(y).containers) for (const e of getPool(c.key)) if (e.taskUid === uid) pools.push(e);
   const days = Object.values(getDayPlans()).flatMap((p) => p.sections.flatMap((s) => s.entries)).filter((e) => e.taskUid === uid);
   return { pools, days, kids: childrenOf(uid).length };
+}
+/* A task's day entries come off its plans; ones with tracked time (logged under them or on the entry line itself) stay
+ * as a record, with the task's text in place of the reference. */
+async function keepTimeRecords(uid, days, text) {
+  for (const e of days) {
+    if (e.minutes > 0 || (e.sessions && e.sessions.length)) await updateBlock(e.uid, e.raw.split(`((${uid}))`).join(text || "(task)"));
+    else await deleteBlock(e.uid);
+  }
 }
 async function deleteTask(uid) {
   const text = plain(getString(uid) || "");
   const f = taskFootprint(uid);
   for (const e of f.pools) await deleteBlock(e.uid);
-  for (const e of f.days) {
-    if (e.sessions && e.sessions.length) await updateBlock(e.uid, text);
-    else await deleteBlock(e.uid);
-  }
+  await keepTimeRecords(uid, f.days, text);
   await deleteBlock(uid);
 }
 /* Keep the block but stop it being a task: its {{[[TODO]]}} comes off, and so do its plans (tracked time stays as a
@@ -1839,10 +1894,7 @@ async function untaskBlock(uid) {
   const text = plain(s);
   const f = taskFootprint(uid);
   for (const e of f.pools) await deleteBlock(e.uid);
-  for (const e of f.days) {
-    if (e.sessions && e.sessions.length) await updateBlock(e.uid, text);
-    else await deleteBlock(e.uid);
-  }
+  await keepTimeRecords(uid, f.days, text);
   await updateBlock(uid, s.replace(TODO_RE, "").replace(/^\s+/, ""));
 }
 /* Resolves to "delete", "keep" (keep the block, remove the to-do) or false. */
@@ -1866,7 +1918,7 @@ function confirmDeleteTask(uid) {
 }
 
 async function setNodeDue(n, date) {
-  let s = n.raw.replace(DUE_STRIP_RE, "");
+  let s = (getString(n.uid) ?? n.raw).replace(DUE_STRIP_RE, "");
   const tag = s.match(TYPE_TAG_RE);
   const due = date ? ` due [[${dayTitle(date)}]]` : "";
   // Keep the type tag last: "[[Writing]] due [[…]] #project".
@@ -1904,7 +1956,11 @@ async function renameNode(n, name) {
     await renamePage(pu, n.title, name);
     return true;
   }
-  await updateBlock(n.uid, n.raw.includes(n.label) ? n.raw.replace(n.label, name) : `${name} ${n.raw}`.trim());
+  // Only the text after the checkbox, so a name like "DO" can't land inside {{[[TODO]]}}.
+  const raw = getString(n.uid) ?? n.raw;
+  const box = (raw.match(BOX_RE) || [""])[0];
+  const rest = raw.slice(box.length);
+  await updateBlock(n.uid, box + (rest.includes(n.label) ? rest.replace(n.label, () => name) : `${name} ${rest}`.trim()));
   return true;
 }
 /* The page a node's name links to, if any (renaming the node renames that page). */
@@ -2080,8 +2136,10 @@ function pickGoal(title, cur, weekOnly, note) {
 
 /* The running timer, floating over Roam's own pages while the planner is closed. */
 const FLOAT_ID = "rp-floattimer";
+// Today's and yesterday's plans only (a timer can run past midnight), read fresh: this runs every 30 seconds.
 function findRunning() {
-  for (const p of Object.values(getDayPlans())) for (const s of p.sections) for (const e of s.entries) if (e.open && e.taskUid) return e;
+  const t = today();
+  for (const p of Object.values(getDayPlans([t, addDays(t, -1)]))) for (const s of p.sections) for (const e of s.entries) if (e.open && e.taskUid) return e;
   return null;
 }
 function refreshFloatTimer() {
@@ -2282,7 +2340,7 @@ const hiddenTags = () =>
     .map((x) => x.trim().replace(/^#/, "").toLowerCase())
     .filter(Boolean);
 async function setHiddenTags(list) {
-  extAPI.settings.set("hiddenTags", [...new Set(list)].join(", "));
+  setSetting("hiddenTags", [...new Set(list)].join(", "));
 }
 
 /* Who a tracked task belongs to, and its tags: {node, own:[tags], around:[tags], raw, done, estimate}. */
@@ -2307,12 +2365,18 @@ function taskFacts(uid, snap, org) {
 }
 
 /* Minutes logged in a day-plan entry, up to a time of day (for comparing "the same point" of an earlier period). */
-function entryMinutes(e, untilMin, isToday) {
-  if (untilMin == null) return e.minutes + (isToday && e.open ? openMinutes(e.open) : 0);
+function entryMinutes(e, untilMin, live) {
+  if (untilMin == null) return e.minutes + (live && e.open ? openMinutes(e.open) : 0);
   let n = minutesIn(e.raw);
   for (const x of e.sessions) {
-    const m = x.raw.match(/^`(\d{1,2}):(\d{2})`/);
-    if (m && +m[1] * 60 + +m[2] <= untilMin) n += minutesIn(x.raw);
+    const m = x.raw.match(/^`(\d{1,2}):(\d{2})`(?:\s*-\s*`(\d{1,2}):(\d{2})`)?/);
+    if (!m) continue;
+    const from = +m[1] * 60 + +m[2];
+    if (from > untilMin) continue;
+    const to = m[3] != null ? +m[3] * 60 + +m[4] : null;
+    const logged = minutesIn(x.raw);
+    // A session still going at that time counts only up to it.
+    n += to != null && to >= from && to > untilMin ? Math.min(logged, untilMin - from) : logged;
   }
   return n;
 }
@@ -2336,7 +2400,8 @@ function statsData(range, snap) {
     const until = range.cutoff && sameDay(p.date, range.cutoff.date) && !sameDay(p.date, t0) ? range.cutoff.min : null;
     for (const s of p.sections)
       for (const e of s.entries) {
-        const mins = entryMinutes(e, until, sameDay(p.date, t0));
+        // A running timer counts on its day: today, or yesterday if it was started before midnight.
+        const mins = entryMinutes(e, until, sameDay(p.date, t0) || sameDay(p.date, addDays(t0, -1)));
         if (mins > 0) items.push({ date: p.date, sec: s, e, mins });
       }
   }
@@ -2647,7 +2712,8 @@ function planPool(snap, title) {
   const all = pool(snap, title);
   const covered = coveredByProject(all, org);
   return all.filter((e) => {
-    if (e.taskUid) return !covered(e.taskUid) && !taskFacts(e.taskUid, snap, org).done;
+    // An open task is in the task list; only the others need a look at the block (done, or gone).
+    if (e.taskUid) return !covered(e.taskUid) && (!!snap.taskMap[e.taskUid] || !taskFacts(e.taskUid, snap, org).done);
     if (!hideFinishedOn()) return true;
     const n = nodeByTitle(org, e.project);
     return !(n && n.done);
@@ -2722,7 +2788,7 @@ function sectionZones(date, snap, compact) {
         (compact ? "" : `<input class="rp-add rp-secadd" data-day="${ymd(date)}" data-sec="${esc(s.label)}" placeholder="${esc(taskHint("+ Add a task", { short: true }))}">`);
       const mins = s.entries.reduce((n, e) => n + (e.minutes || 0), 0);
       const est = estimateLoad(s.entries, snap);
-      const len = s.start != null ? s.end - s.start : null;
+      const len = s.start != null ? Math.max(0, s.end - s.start) : null;
       const estHtml = est
         ? `<span class="rp-estsum ${len != null && est > len ? "rp-estover" : ""}" title="Estimated time of the open tasks in this block${len != null ? ", against the block's length" : ""}">~${fmtMin(est)}${len != null ? ` of ${fmtMin(len)}` : ""}</span>`
         : "";
@@ -2754,7 +2820,7 @@ function dayLoad(date, snap) {
   if (!plan) return { est: 0, blocks: 0 };
   return {
     est: estimateLoad(plan.sections.flatMap((s) => s.entries), snap),
-    blocks: plan.sections.reduce((n, s) => n + (s.start != null ? s.end - s.start : 0), 0),
+    blocks: plan.sections.reduce((n, s) => n + (s.start != null ? Math.max(0, s.end - s.start) : 0), 0),
   };
 }
 
@@ -3016,7 +3082,7 @@ function planState(uid, snap) {
   const months = [];
   const curWeek = weekStartOf(t);
   const curMonth = new Date(t.getFullYear(), t.getMonth(), 1);
-  for (const y of new Set([t.getFullYear(), t.getFullYear() + 1]))
+  for (const y of planYears())
     for (const c of yearIndex(y).containers) {
       const start = keyStart(c.key);
       if (start < (c.key.startsWith("m:") ? curMonth : curWeek)) continue;
@@ -3037,7 +3103,7 @@ function nodePlanState(n, snap) {
   const months = [];
   const curWeek = weekStartOf(t);
   const curMonth = new Date(t.getFullYear(), t.getMonth(), 1);
-  for (const y of new Set([t.getFullYear(), t.getFullYear() + 1]))
+  for (const y of planYears())
     for (const c of yearIndex(y).containers) {
       const start = keyStart(c.key);
       if (start < (c.key.startsWith("m:") ? curMonth : curWeek)) continue;
@@ -3454,7 +3520,8 @@ function weekBlockTotals(ws, snap) {
     for (const s of secs) {
       if (s.start == null) continue;
       const k = colorKey(s.name);
-      (totals[k] = totals[k] || { name: s.name, mins: 0 }).mins += s.end - s.start;
+      // A block written backwards (14:00-13:00) or across midnight adds nothing rather than taking time away.
+      (totals[k] = totals[k] || { name: s.name, mins: 0 }).mins += Math.max(0, s.end - s.start);
     }
   }
   return totals;
@@ -3881,6 +3948,8 @@ function statsGoals(r, d, tree) {
     return (g.mins * days) / monthDays(every);
   };
   const push = (name, mins, g, kind, color, every) => {
+    // A weekdays-only goal on a weekend day (or weekend days only) has nothing to measure.
+    if (!wdCount(r.from, r.to, every)) return;
     const elapsed = elapsedOf(every);
     const target = Math.round(scale(g, every));
     const rule = `${kind === "goal" ? "goal" : "limit"} ${estText(g.mins)} a ${g.per}`;
@@ -4106,12 +4175,22 @@ function render() {
 }
 
 /* Run one user action as a single undoable step. */
-async function act(fn, label = "last change") {
+/* One action at a time: a second click while the first is still writing waits its turn, so each records its own
+ * undo step. Resolves to what fn returned (undefined if it failed). */
+let actQueue = Promise.resolve();
+function act(fn, label = "last change") {
+  const run = () => actOne(fn, label);
+  const p = actQueue.then(run, run);
+  actQueue = p.catch(() => {});
+  return p;
+}
+async function actOne(fn, label) {
   invalidate();
   txn = [];
   tagScan = [];
+  let out;
   try {
-    await fn();
+    out = await fn();
     if (tagScan.length) {
       const lines = tagScan;
       tagScan = [];
@@ -4119,6 +4198,8 @@ async function act(fn, label = "last change") {
     }
   } catch (e) {
     console.error("[block-and-conquer]", e);
+    // Whatever was written before the error stays undoable as this step.
+    toast(`Couldn't finish: ${label}${txn.length ? " (Undo takes back what was done)" : ""}`);
   }
   if (txn.length) {
     undoStack.push({ label, ops: txn });
@@ -4128,8 +4209,15 @@ async function act(fn, label = "last change") {
   invalidate();
   render();
   scheduleTTSync();
+  return out;
 }
-async function undo() {
+// Undo waits for an action still writing, so it takes back that one.
+function undo() {
+  const p = actQueue.then(undoOne, undoOne);
+  actQueue = p.catch(() => {});
+  return p;
+}
+async function undoOne() {
   const step = undoStack.pop();
   if (!step) return;
   for (const op of [...step.ops].reverse()) {
@@ -4331,7 +4419,7 @@ const STARTER_WEEKS = {
 function starterWeekCard(tpls, def) {
   if (tpls.length || def || setting("starterDone", false) || String(setting("defaultSections", "Anytime")).trim() !== "Anytime") return "";
   const bars = (w) =>
-    `<div class="rp-stmini" aria-hidden="true">${[...Array(5)].map(() => `<div>${w.days.map((l) => { const b = parseBlock(l); return `<i class="rp-c-${w.colors[b.name.toLowerCase()] || "slate"}" style="flex:${(b.end - b.start) / 30}"></i>`; }).join("")}</div>`).join("")}</div>`;
+    `<div class="rp-stmini" aria-hidden="true">${[...Array(5)].map(() => `<div>${w.days.map((l) => { const b = parseBlock(l); return `<i class="rp-c-${w.colors[b.name.toLowerCase()] || "slate"}" style="flex:${Math.max(0, b.end - b.start) / 30}"></i>`; }).join("")}</div>`).join("")}</div>`;
   const opt = (k, title, note, mini) => `<button class="rp-starter" data-act-global="starter:${k}"><b>${title}</b><small>${note}</small>${mini}</button>`;
   return `<div class="rp-stweek"><div><b>Start from a typical week</b><br><span>Time blocks are the shape of your day, and tasks go inside them. Pick a starting point for Monday to Friday: it's saved as a template and made your default, and every block can be moved, stretched or renamed. Days without blocks get your default sections, <b>Anytime</b> to start with: for tasks you'll do that day, at no set time.</span></div>
     <div class="rp-stopts">${opt("focused", "Focused", STARTER_WEEKS.focused.note, bars(STARTER_WEEKS.focused))}${opt("simple", "Simple", STARTER_WEEKS.simple.note, bars(STARTER_WEEKS.simple))}
@@ -4400,7 +4488,7 @@ const closestData = (t, attr) => t.closest(`[data-${attr}]`);
 function startEdit(el, uid, node = null) {
   const raw = getString(uid);
   if (raw == null) return;
-  const prefix = (raw.match(/^\s*\{\{\[\[(?:TODO|DONE)\]\]\}\}\s*/) || [""])[0];
+  const prefix = (raw.match(BOX_RE) || [""])[0];
   const before = node ? node.label : raw.slice(prefix.length);
   const ta = document.createElement("textarea");
   ta.className = "rp-edit";
@@ -4724,7 +4812,7 @@ async function onClick(e) {
     case "stop":
       return act(async () => {
         for (const p of Object.values(getDayPlans())) for (const s of p.sections) for (const en of s.entries) if (en.uid === info.entryUid && en.open) await stopSession(en.open);
-      });
+      }, "stop timer");
   }
 }
 
@@ -4772,7 +4860,7 @@ function onStatsClick(t) {
     return true;
   }
   if (t.matches && t.matches("input[data-stinherit]")) {
-    extAPI.settings.set("tagsInherited", t.checked);
+    setSetting("tagsInherited", t.checked);
     render();
     return true;
   }
@@ -4849,12 +4937,12 @@ async function onTemplate(kind, name) {
   }
   if (!tpl) return;
   if (kind === "default") {
-    extAPI.settings.set("defaultTemplate", setting("defaultTemplate", "") === tpl.name ? "" : tpl.name);
+    setSetting("defaultTemplate", setting("defaultTemplate", "") === tpl.name ? "" : tpl.name);
     return render();
   }
   if (kind === "delete") {
     if (!(await confirmBox(`Delete the template "${tpl.name}"? Weeks it was applied to keep their blocks.`, "Delete"))) return;
-    if (setting("defaultTemplate", "") === tpl.name) extAPI.settings.set("defaultTemplate", "");
+    if (setting("defaultTemplate", "") === tpl.name) setSetting("defaultTemplate", "");
     return act(() => deleteBlock(tpl.uid), "delete template");
   }
   // What it does was just shown on the week while you pointed at it, so it applies at once (and undoes).
@@ -4899,7 +4987,7 @@ async function onGlobal(a) {
     return render();
   }
   if (a === "togglebudget") {
-    extAPI.settings.set("budgetHidden", !(setting("budgetHidden", false) === true));
+    setSetting("budgetHidden", !(setting("budgetHidden", false) === true));
     return render();
   }
   if (a === "togglemcol") {
@@ -4907,7 +4995,7 @@ async function onGlobal(a) {
     return render();
   }
   if (a === "toggledue") {
-    extAPI.settings.set("showDue", !showDue());
+    setSetting("showDue", !showDue());
     return render();
   }
   if (a === "undo") return undo();
@@ -4971,13 +5059,14 @@ async function onGlobal(a) {
     return render();
   }
   if (a === "openplan") {
-    const plan = await ensureDayPlan(ui.date);
+    const plan = await act(() => ensureDayPlan(ui.date), "day plan");
+    if (!plan) return;
     closePanel();
     return api().ui.mainWindow.openBlock({ block: { uid: plan.planUid } });
   }
   if (a === "stoprunning") {
     const snap = snapshot();
-    if (snap.running) return act(() => stopSession(snap.running.open));
+    if (snap.running) return act(() => stopSession(snap.running.open), "stop timer");
   }
 }
 
@@ -5671,7 +5760,7 @@ async function nodeChoice(uid, v) {
     const t = today();
     const futurePools = () => {
       const out = [];
-      for (const y of new Set([t.getFullYear(), t.getFullYear() + 1]))
+      for (const y of planYears())
         for (const c of yearIndex(y).containers) {
           if (keyStart(c.key) < (c.key.startsWith("m:") ? new Date(t.getFullYear(), t.getMonth(), 1) : weekStartOf(t))) continue;
           out.push(...getPool(c.key).filter((e) => e.project && e.project.toLowerCase() === n.title.toLowerCase()).map((e) => ({ ...e, key: c.key })));
@@ -6278,7 +6367,8 @@ function parseWhen(w) {
   if (y != null && y < 100) y += 2000;
   let d = new Date(y ?? t.getFullYear(), mo, da);
   if (y == null && d < t) d = new Date(t.getFullYear() + 1, mo, da);
-  return isNaN(d) ? null : d;
+  // No such day (2/30, 13/5): Date would roll it over into another month.
+  return isNaN(d) || d.getMonth() !== mo || d.getDate() !== da ? null : d;
 }
 const WHEN_WORD = "(?:in )?\\d+ ?(?:days?|d|weeks?|wks?|w)|today|tod|tomorrow|tmr|tom|(?:(?:this|next) )?(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \\d{1,2}";
 const PLAN_WORD = `this[- ]?week|next[- ]?week|this[- ]?month|next[- ]?month|week|month|${WHEN_WORD}`;
@@ -6368,33 +6458,47 @@ async function ensureTodo(uid) {
   const s = getString(uid);
   if (s != null && !TODO_RE.test(s) && !DONE_RE.test(s)) await updateBlock(uid, `{{[[TODO]]}} ${s}`);
 }
+/* Commands on a Roam block: [label, undo label, ask]. ask(uid) asks anything it needs first and returns the write,
+ * or nothing to cancel; the write runs inside act(), so it can be undone. */
 const blockCommands = [
-  [`${APP}: Plan for today`, async (uid) => planForDay(uid, today())],
-  [`${APP}: Plan for tomorrow`, async (uid) => planForDay(uid, addDays(today(), 1))],
+  [`${APP}: Plan for today`, "plan for today", async (uid) => () => planForDay(uid, today())],
+  [`${APP}: Plan for tomorrow`, "plan for tomorrow", async (uid) => () => planForDay(uid, addDays(today(), 1))],
   [
     `${APP}: Plan for a day…`,
+    "plan for a day",
     async (uid) => {
       const d = await pickDate("Plan for which day?", false);
-      if (d) await planForDay(uid, d);
+      return d ? () => planForDay(uid, d) : null;
     },
   ],
-  [`${APP}: Add to this week`, async (uid) => place({ taskUid: uid }, { kind: "pool", title: weekTitle(today()) })],
-  [`${APP}: Add to this month`, async (uid) => place({ taskUid: uid }, { kind: "pool", title: monthTitle(today()) })],
+  [`${APP}: Add to this week`, "plan for this week", async (uid) => () => place({ taskUid: uid }, { kind: "pool", title: weekTitle(today()) })],
+  [`${APP}: Add to this month`, "plan for this month", async (uid) => () => place({ taskUid: uid }, { kind: "pool", title: monthTitle(today()) })],
   [
     `${APP}: Set due date…`,
+    "due date",
     async (uid) => {
       const d = await pickDate("Due date", true, snapshot().taskMap[uid]?.due);
-      if (d !== undefined) await setDue(uid, d);
+      return d !== undefined ? () => setDue(uid, d) : null;
     },
   ],
   [
     `${APP}: Move to project…`,
+    "move to project",
     async (uid) => {
       const node = await pickNode(organize(snapshot()));
-      if (node !== undefined) await setProject(uid, node);
+      return node !== undefined ? () => setProject(uid, node) : null;
     },
   ],
 ];
+async function runBlockCommand(uid, undoLabel, ask) {
+  if (!uid) return;
+  const write = await ask(uid);
+  if (!write) return;
+  await act(async () => {
+    await ensureTodo(uid);
+    await write();
+  }, undoLabel);
+}
 
 const TOPBAR_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5l2 2 3.5-3.5"/><path d="M3 16.5l2 2 3.5-3.5"/><path d="M12 7h9"/><path d="M12 17h9"/><path d="M12 12h6"/></svg>`;
 
@@ -6445,7 +6549,9 @@ function watchSidebar() {
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
+      if (!sidebarObserver) return; // unloaded meanwhile
       addSidebarLink();
+      addTopbarButton(); // also when Roam drew its top bar after we loaded
     });
   });
   sidebarObserver.observe(document.body, { childList: true, subtree: true });
@@ -6481,7 +6587,11 @@ function onload({ extensionAPI }) {
   document.addEventListener("mouseup", onRoamEdit, true);
   document.addEventListener("keyup", onRoamEdit, true);
   refreshFloatTimer();
-  floatTimer = setInterval(refreshFloatTimer, 30000);
+  floatTimer = setInterval(() => {
+    // Roam left open past midnight: watch the new day's note for timers.
+    if (floatDay !== ymd(today())) rewatchDay();
+    refreshFloatTimer();
+  }, 30000);
   watchProjectsPage();
   scheduleTTSync(3000);
   // Timers started or stopped from Roam itself (Time Tracker) show up within a couple of seconds.
@@ -6491,7 +6601,7 @@ function onload({ extensionAPI }) {
   } catch (e) {}
   // Better Tasks may load after us; pick up its configured attribute names once it's there.
   loadBTNames();
-  setTimeout(loadBTNames, 3000);
+  btTimer = setTimeout(loadBTNames, 3000);
   const cmd = (label, callback) => extensionAPI.ui.commandPalette.addCommand({ label, callback });
   // Cmd-Shift-P (Ctrl-Shift-P on Windows) by default; change it in Roam's Hotkeys settings.
   extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, "default-hotkey": "defmod-shift-p", callback: () => togglePanel() });
@@ -6520,34 +6630,28 @@ function onload({ extensionAPI }) {
     },
   });
   api().ui.blockContextMenu.addCommand({
-    label: `${APP}: Start or stop the timer`,
+    label: TIMER_MENU,
     callback: async (ctx) => {
       let res;
       await act(async () => (res = await toggleTimerOn(ctx["block-uid"])), "timer");
       toast(res === "stopped" ? "Timer stopped" : "Timer started");
     },
   });
-  for (const [label, fn] of blockCommands) {
-    cmd(label, async () => {
+  for (const [label, undoLabel, ask] of blockCommands) {
+    cmd(label, () => {
       const f = api().ui.getFocusedBlock();
-      const uid = f && f["block-uid"];
-      if (!uid) return;
-      await ensureTodo(uid);
-      await fn(uid);
+      return runBlockCommand(f && f["block-uid"], undoLabel, ask);
     });
-    api().ui.blockContextMenu.addCommand({
-      label,
-      callback: async (ctx) => {
-        await ensureTodo(ctx["block-uid"]);
-        await fn(ctx["block-uid"]);
-      },
-    });
+    api().ui.blockContextMenu.addCommand({ label, callback: (ctx) => runBlockCommand(ctx["block-uid"], undoLabel, ask) });
   }
 }
 
 let floatTimer = null;
 let floatPull = null;
 let floatWatched = [];
+let floatDay = null;
+let btTimer = null;
+const TIMER_MENU = `${APP}: Start or stop the timer`;
 /* Edits made straight on the Projects page (not through the planner) also update the mirror. */
 let projWatch = null;
 function watchProjectsPage() {
@@ -6567,6 +6671,19 @@ function dayPlanWatch() {
   const id = `[:block/uid "${uid}"]`;
   api().data.addPullWatch(pattern, id, floatPull);
   floatWatched.push([pattern, id]);
+  floatDay = ymd(today());
+}
+function unwatchDays() {
+  try {
+    for (const [p, id] of floatWatched) api().data.removePullWatch(p, id, floatPull);
+  } catch (e) {}
+  floatWatched = [];
+}
+function rewatchDay() {
+  unwatchDays();
+  try {
+    api().data.addPullWatch && dayPlanWatch();
+  } catch (e) {}
 }
 function onRoamEdit(e) {
   if (!e.target.closest || !e.target.closest(`#${PANEL_ID}, .rp-modal-bg, #${FLOAT_ID}`)) invalidate();
@@ -6782,6 +6899,9 @@ function createSettingsPanel() {
 }
 
 function onunload() {
+  // First, so taking our buttons out of Roam's page doesn't put them straight back.
+  sidebarObserver?.disconnect();
+  sidebarObserver = null;
   for (const k of Object.keys(LABS)) labStop(k);
   stopProjectsWatch();
   document.removeEventListener("input", onRoamEdit, true);
@@ -6789,11 +6909,13 @@ function onunload() {
   document.removeEventListener("keyup", onRoamEdit, true);
   closePanel();
   clearInterval(floatTimer);
-  try {
-    for (const [p, id] of floatWatched) api().data.removePullWatch(p, id, floatPull);
-  } catch (e) {}
+  clearTimeout(btTimer);
+  clearTimeout(filterTimer);
+  clearTimeout(tipTimer);
+  unwatchDays();
   document.getElementById(FLOAT_ID)?.remove();
-  for (const [label] of blockCommands) {
+  document.getElementById("rp-notice")?.remove();
+  for (const label of [TIMER_MENU, ...blockCommands.map(([l]) => l)]) {
     try {
       api().ui.blockContextMenu.removeCommand({ label });
     } catch (e) {}
@@ -6801,7 +6923,6 @@ function onunload() {
   document.getElementById(STYLE_ID)?.remove();
   document.getElementById(STYLE_ID + "-font")?.remove();
   document.getElementById(TOPBAR_ID)?.remove();
-  sidebarObserver?.disconnect();
   document.getElementById(SIDEBAR_ID)?.remove();
   document.querySelectorAll(".rp-modal-bg").forEach((x) => x.remove());
 }
@@ -7964,7 +8085,8 @@ async function calFetch(from, to, quiet) {
 /* The first time a week (Schedule) or day (Today) is shown, its events are fetched once by themselves. */
 function calAuto(from, to) {
   const k = `${ymd(from)}:${ymd(to)}`;
-  if (CAL.tried[k] || !calApi() || calDays(from, to).every((d) => CAL.fetched[ymd(d)])) return;
+  // Not while another fetch runs (it would return at once and this week would never be tried again).
+  if (CAL.tried[k] || CAL.loading || !calApi() || calDays(from, to).every((d) => CAL.fetched[ymd(d)])) return;
   CAL.tried[k] = true;
   setTimeout(() => calFetch(from, to, true), 0);
 }
@@ -8026,12 +8148,12 @@ CAL_LAB.schedDay.push((d, { startMin, endMin, ppm }) => {
       const top = (Math.max(e.start, startMin) - startMin) * ppm;
       const h = Math.max(14, (Math.min(e.end, endMin) - Math.max(e.start, startMin)) * ppm);
       const w = 44 / n;
-      return `<a class="rp-calev ${e.free ? "rp-calfree" : ""} ${h < 30 ? "rp-short" : ""}" ${e.link ? `href="${esc(e.link)}" target="_blank" rel="noopener"` : ""} style="top:${top}px;height:${h}px;right:${3 + e.lane * w}%;width:${w - 1}%" title="${esc(`${tmRange(e.start, e.end)} ${e.title}${e.where ? `\n${e.where}` : ""}\n(Google Calendar)`)}"><b>${esc(e.title)}</b><small>${tmRange(e.start, e.end)}</small></a>`;
+      return `<a class="rp-calev ${e.free ? "rp-calfree" : ""} ${h < 30 ? "rp-short" : ""}" ${safeUrl(e.link) ? `href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener"` : ""} style="top:${top}px;height:${h}px;right:${3 + e.lane * w}%;width:${w - 1}%" title="${esc(`${tmRange(e.start, e.end)} ${e.title}${e.where ? `\n${e.where}` : ""}\n(Google Calendar)`)}"><b>${esc(e.title)}</b><small>${tmRange(e.start, e.end)}</small></a>`;
     })
     .join("");
   const untimed = evs
     .filter((e) => e.allDay)
-    .map((e) => `<a class="rp-calchip" ${e.link ? `href="${esc(e.link)}" target="_blank" rel="noopener"` : ""} title="${esc(`${e.title} (all day, Google Calendar)`)}">${esc(e.title)}</a>`)
+    .map((e) => `<a class="rp-calchip" ${safeUrl(e.link) ? `href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener"` : ""} title="${esc(`${e.title} (all day, Google Calendar)`)}">${esc(e.title)}</a>`)
     .join("");
   return { col, untimed };
 });
@@ -8042,7 +8164,7 @@ CAL_LAB.dayEvents.push((d) => {
   calAuto(d, d);
   const evs = CAL.days[ymd(d)] || [];
   const rows = evs
-    .map((e) => `<a class="rp-calrow ${e.free ? "rp-calfree" : ""}" ${e.link ? `href="${esc(e.link)}" target="_blank" rel="noopener"` : ""}><span class="rp-caltime">${e.allDay ? "All day" : tmRange(e.start, e.end)}</span><span class="rp-caltitle">${esc(e.title)}</span>${e.where ? `<span class="rp-calwhere">${esc(e.where)}</span>` : ""}</a>`)
+    .map((e) => `<a class="rp-calrow ${e.free ? "rp-calfree" : ""}" ${safeUrl(e.link) ? `href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener"` : ""}><span class="rp-caltime">${e.allDay ? "All day" : tmRange(e.start, e.end)}</span><span class="rp-caltitle">${esc(e.title)}</span>${e.where ? `<span class="rp-calwhere">${esc(e.where)}</span>` : ""}</a>`)
     .join("");
   const fetched = CAL.fetched[ymd(d)];
   return `<section class="rp-calday"><div class="rp-calhead"><span class="rp-colhead rp-inline">Calendar</span>${calStatus(d, d)}<span style="flex:1"></span><button class="rp-pill rp-tiny" data-calrefresh="${ymd(d)}:${ymd(d)}" title="Get today's events from Google Calendar again">↻ Refresh</button></div>
@@ -8072,8 +8194,9 @@ function calMouseDown(e) {
   CAL.nagged = Date.now();
   toast(t ? `Your calendar was last updated ${calAgo(t)}. Click ↻ Calendar above to see any new events.` : "Click ↻ Calendar above to see this week's events while you lay it out.");
 }
-CAL_LAB.load.push(() => document.addEventListener("mousedown", calMouseDown, true));
-CAL_LAB.unload.push(() => document.removeEventListener("mousedown", calMouseDown, true));
+const calMouseDownGuarded = labGuard(CAL_LAB, calMouseDown);
+CAL_LAB.load.push(() => document.addEventListener("mousedown", calMouseDownGuarded, true));
+CAL_LAB.unload.push(() => document.removeEventListener("mousedown", calMouseDownGuarded, true));
 
 
 /* ---- labs: calendar (styles) ---- */
@@ -8112,14 +8235,20 @@ const CO_LAB = labHooks("collab", "Collaboration", "For shared graphs. People on
 /* ---- labs: collaboration (people) ---- */
 const coOn = () => labsOn("collab");
 const coMe = () => String(ui.coMe ?? setting("collabMe", "") ?? "").trim();
-const coFmt = () => String(setting("collabFormat", "[[{name}]]") || "[[{name}]]").trim();
+// While the setting is being typed it can lack {name}; the default stands in until it has one.
+const coFmt = () => {
+  const f = String(setting("collabFormat", "[[{name}]]") || "").trim();
+  return f.includes("{name}") ? f : "[[{name}]]";
+};
 const coPlansFmt = () => "[[Plans/{name}]]"; // the same for every graph
 const coLens = () => (coOn() && coMe() ? ui.coLens || setting("collabLens", "mine") : "all");
 const coSame = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 const coIsMe = (name) => coSame(name, coMe());
 const peopleTitle = () => `${prefix()}/People`;
-NODE_ATTRS.owner = NODE_ATTRS.owners = "owner";
-NODE_ATTRS.watching = NODE_ATTRS.watchers = "watching";
+// Owner:: and Watching:: lines on projects and milestones are read only while the lab is on.
+const CO_ATTRS = { owner: "owner", owners: "owner", watching: "watching", watchers: "watching" };
+CO_LAB.load.push(() => Object.assign(NODE_ATTRS, CO_ATTRS));
+CO_LAB.unload.push(() => Object.keys(CO_ATTRS).forEach((k) => delete NODE_ATTRS[k]));
 
 /* How a person is written, and how to find people in text. A plain [[{name}]] format can't tell people from other
  * pages, so then only people on the roster count; a format with something of its own ([[People/{name}]], #{name}) finds
@@ -8146,7 +8275,7 @@ function coRoster() {
       const a = {};
       for (const c of childrenOf(b.uid))
         if (isAttrLine(c.string)) a[c.string.slice(0, c.string.indexOf("::")).trim().toLowerCase()] = c.string.slice(c.string.indexOf("::") + 2).trim();
-      const photo = (String(a.photo || "").match(/!\[[^\]]*\]\(([^)]+)\)/) || String(a.photo || "").match(/(https?:\/\/\S+)/) || [])[1] || null;
+      const photo = safeUrl((String(a.photo || "").match(/!\[[^\]]*\]\(([^)]+)\)/) || String(a.photo || "").match(/(https?:\/\/\S+)/) || [])[1]) || null;
       return { name: m[1].trim(), uid: b.uid, photo, roamUser: a["roam user"] || "", former: /former|archived|inactive/i.test(a.status || "") };
     })
     .filter(Boolean);
@@ -8291,11 +8420,17 @@ const coDefault = (n) => (/^own/i.test(setting(n.type === "milestone" ? "collabM
 /* Today, Mine + progress: the milestones of the projects you're on, in a column on the right. */
 function coDone(full) {
   if (full.coDone) return full.coDone;
-  const rows = q(`[:find ?uid ?s ?pt :where [?d :node/title "DONE"] [?b :block/refs ?d] [?b :block/string ?s] [?b :block/uid ?uid] [?b :block/page ?p] [?p :node/title ?pt]]`);
   const org = organize(full);
   const by = {};
+  // Only done tasks that name a category, project or milestone (or sit on its page), not every DONE in the graph.
+  const titles = org.tree ? [...new Set(Object.values(org.tree.nodes).map((n) => n.title).filter(Boolean))] : [];
+  if (!titles.length) return (full.coDone = by);
+  const rows = q(
+    `[:find ?uid ?s ?pt :in $ [?t ...] :where [?d :node/title "DONE"] [?b :block/refs ?d] [?r :node/title ?t] (or [?b :block/refs ?r] [?b :block/page ?r]) [?b :block/string ?s] [?b :block/uid ?uid] [?b :block/page ?p] [?p :node/title ?pt]]`,
+    titles
+  );
   for (const [, s, pt] of rows) {
-    if (pt === projectsTitle()) continue;
+    if (pt === projectsTitle() || !DONE_RE.test(s)) continue; // done tasks, not blocks that just mention [[DONE]]
     const links = [...s.matchAll(/\[\[([^\]]+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
     // The deepest node it names (else its page), and everything above it, like an open task.
     const named = links.map((t) => nodeByTitle(org, t)).filter(Boolean);
@@ -8444,7 +8579,7 @@ CO_LAB.click.push((t) => {
   if ((el = t.closest("[data-colens]"))) {
     // Switch at once in memory; saving the choice to Roam's settings happens in the background.
     ui.coLens = el.dataset.colens;
-    extAPI.settings.set("collabLens", el.dataset.colens);
+    setSetting("collabLens", el.dataset.colens);
     if (el.dataset.colens !== "all") ui.coViewAs = null;
     invalidate();
     render();
@@ -8485,7 +8620,7 @@ CO_LAB.click.push((t) => {
     promptBox("Who are you? Your name as it's written in the graph", "e.g. Ana Ruiz", "").then((v) => {
       if (!v) return;
       ui.coMe = v;
-      extAPI.settings.set("collabMe", v);
+      setSetting("collabMe", v);
       act(() => coAddToRoster(v), "add yourself");
     });
     return true;
@@ -8499,8 +8634,8 @@ function coHideStyle() {
   document.getElementById(CO_STYLE)?.remove();
   if (!coOn() || !coMe() || setting("collabHide", true) === false) return;
   const f = coPlansFmt().replace(/^#/, "").replace(/^\[\[/, "").replace(/\]\]$/, "");
-  const pre = f.slice(0, f.indexOf("{name}")).replace(/"/g, '\\"');
-  const mine = f.replace("{name}", coMe()).replace(/"/g, '\\"');
+  const pre = window.CSS.escape(f.slice(0, f.indexOf("{name}")));
+  const mine = window.CSS.escape(f.replace("{name}", coMe()));
   const s = document.createElement("style");
   s.id = CO_STYLE;
   s.textContent = `.roam-block-container:has(> .rm-block-main [data-tag^="${pre}"]):not(:has(> .rm-block-main [data-tag="${mine}" i])){display:none}`;
@@ -8624,9 +8759,11 @@ function rmDone(snap) {
       titles
     );
     for (const [s, pt] of rows) {
-      if (pt === projectsTitle()) continue;
+      if (pt === projectsTitle() || !DONE_RE.test(s)) continue; // done tasks, not blocks that just mention [[DONE]]
       const links = [...s.matchAll(/\[\[([^\]]+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
-      const n = [...links, pt].map((t) => nodeByTitle(org, t)).find(Boolean);
+      // The deepest stage it names (a task tagged with a project and its milestone counts for the milestone), else its page.
+      const named = links.map((t) => nodeByTitle(org, t)).filter(Boolean);
+      const n = named.length ? named.reduce((a, c) => (c.depth > a.depth ? c : a)) : nodeByTitle(org, pt);
       if (n) (by[n.uid] = by[n.uid] || []).push(parseEstimate(s) || 0);
     }
   } catch (e) {}
@@ -8765,7 +8902,7 @@ async function rmSetTag(n, tag) {
   await updateBlock(n.uid, s);
 }
 async function rmSetEstimate(s, mins) {
-  let str = getString(s.node.uid).replace(EST_RE, "$1").replace(/\s{2,}/g, " ");
+  let str = stripEstimate(getString(s.node.uid)).replace(/\s{2,}/g, " ");
   if (mins) {
     const dm = str.match(DUE_STRIP_RE) || str.match(TYPE_TAG_RE);
     str = dm ? str.replace(dm[0], ` ~${estText(mins)}${dm[0]}`) : `${str.trimEnd()} ~${estText(mins)}`;
@@ -9049,7 +9186,8 @@ function rmWeeksView(rm, snap) {
   // week's plan stays quiet behind it.
   const titles = [], walk = (n) => { titles.push(n.title); n.children.forEach(walk); };
   walk(rm.node);
-  const q = (v) => `"${String(v).replace(/[\\"<]/g, "")}"`;
+  // Graph text inside a selector: CSS.escape keeps quotes, newlines and "</style>" from breaking out (and still matches).
+  const q = (v) => `"${window.CSS.escape(String(v))}"`;
   const mineSel = [...nodeTasks(rm.node).map((x) => `[data-task=${q(x.uid)}]`), ...titles.map((x) => `[data-project=${q(x)}],.rp-mchip[title=${q(x)}]`)].join(",");
   const style = `<style>#${PANEL_ID} .rp-rmweeks :is(${mineSel}){background:var(--rm-soft);border-color:var(--rm-line)}
     #${PANEL_ID} .rp-rmweeks .rp-tasks > :is(.rp-card,.rp-proj):not(:is(${mineSel})){opacity:.5}
@@ -9245,7 +9383,7 @@ async function rmClick(t) {
     const { rm, s } = rmFindStage(el.dataset.rmkeep);
     if (!rm) return true;
     ui.rmDismissed = { ...(setting("rmDismissed", {}) || {}), ...(ui.rmDismissed || {}), [s.node.uid]: weekTitle(today()) };
-    extAPI.settings.set("rmDismissed", ui.rmDismissed);
+    setSetting("rmDismissed", ui.rmDismissed);
     act(() => rmNote(rm.node, `${s.label}: kept its dates (its pace pointed to ${shortDate(s.fc.to)})`), "keep the dates");
     return true;
   }
@@ -9318,8 +9456,8 @@ RM_LAB.click.push((t) => {
     }
   }
   if (!t.closest("[data-rmsel],[data-rmview],[data-rmweeks],[data-rmstage],[data-rmopen],[data-rmgo],[data-rmkeep],[data-rmmove],[data-rmact],[data-rmarch],[data-rmunarch],[data-rmplace]")) return false;
-  rmClick(t);
-  return true;
+  // Handled; an error in it still reaches the lab's guard (which turns the lab off) instead of getting lost.
+  return rmClick(t).then(() => true);
 });
 RM_LAB.change.push((el) => {
   let r;
@@ -9479,7 +9617,9 @@ function rmMouseDown(e) {
     bar.style.left = `${(daysBetween(ax0(track), d.from) / span) * 100}%`;
     bar.style.width = `${((daysBetween(d.from, d.to) + 1) / span) * 100}%`;
     act(async () => {
-      await rmSetPlan(s, d.from, d.to);
+      // Dragging only the end keeps how the stage starts (a date, or after another stage).
+      if (mode === "r") await setNodeDue(s.node, d.to);
+      else await rmSetPlan(s, d.from, d.to);
       await rmNote(rm.node, `${s.label} moved to ${shortDate(d.from)} → ${shortDate(d.to)}`);
     }, "move stage");
   };
@@ -9487,16 +9627,17 @@ function rmMouseDown(e) {
   document.addEventListener("mousemove", move, true);
   document.addEventListener("mouseup", up, true);
 }
+const rmMouseDownGuarded = labGuard(RM_LAB, rmMouseDown);
 const ax0 = (track) => parseYmd(track.dataset.rma);
 RM_LAB.load.push(() => {
   NODE_QUIET_TAGS.add("roadmap");
   NODE_QUIET_TAGS.add("roadmap-archived");
-  document.addEventListener("mousedown", rmMouseDown, true);
+  document.addEventListener("mousedown", rmMouseDownGuarded, true);
 });
 RM_LAB.unload.push(() => {
   NODE_QUIET_TAGS.delete("roadmap");
   NODE_QUIET_TAGS.delete("roadmap-archived");
-  document.removeEventListener("mousedown", rmMouseDown, true);
+  document.removeEventListener("mousedown", rmMouseDownGuarded, true);
 });
 
 RM_LAB.settings.push(

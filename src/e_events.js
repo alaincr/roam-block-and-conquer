@@ -29,7 +29,7 @@ const closestData = (t, attr) => t.closest(`[data-${attr}]`);
 function startEdit(el, uid, node = null) {
   const raw = getString(uid);
   if (raw == null) return;
-  const prefix = (raw.match(/^\s*\{\{\[\[(?:TODO|DONE)\]\]\}\}\s*/) || [""])[0];
+  const prefix = (raw.match(BOX_RE) || [""])[0];
   const before = node ? node.label : raw.slice(prefix.length);
   const ta = document.createElement("textarea");
   ta.className = "rp-edit";
@@ -353,7 +353,7 @@ async function onClick(e) {
     case "stop":
       return act(async () => {
         for (const p of Object.values(getDayPlans())) for (const s of p.sections) for (const en of s.entries) if (en.uid === info.entryUid && en.open) await stopSession(en.open);
-      });
+      }, "stop timer");
   }
 }
 
@@ -401,7 +401,7 @@ function onStatsClick(t) {
     return true;
   }
   if (t.matches && t.matches("input[data-stinherit]")) {
-    extAPI.settings.set("tagsInherited", t.checked);
+    setSetting("tagsInherited", t.checked);
     render();
     return true;
   }
@@ -478,12 +478,12 @@ async function onTemplate(kind, name) {
   }
   if (!tpl) return;
   if (kind === "default") {
-    extAPI.settings.set("defaultTemplate", setting("defaultTemplate", "") === tpl.name ? "" : tpl.name);
+    setSetting("defaultTemplate", setting("defaultTemplate", "") === tpl.name ? "" : tpl.name);
     return render();
   }
   if (kind === "delete") {
     if (!(await confirmBox(`Delete the template "${tpl.name}"? Weeks it was applied to keep their blocks.`, "Delete"))) return;
-    if (setting("defaultTemplate", "") === tpl.name) extAPI.settings.set("defaultTemplate", "");
+    if (setting("defaultTemplate", "") === tpl.name) setSetting("defaultTemplate", "");
     return act(() => deleteBlock(tpl.uid), "delete template");
   }
   // What it does was just shown on the week while you pointed at it, so it applies at once (and undoes).
@@ -528,7 +528,7 @@ async function onGlobal(a) {
     return render();
   }
   if (a === "togglebudget") {
-    extAPI.settings.set("budgetHidden", !(setting("budgetHidden", false) === true));
+    setSetting("budgetHidden", !(setting("budgetHidden", false) === true));
     return render();
   }
   if (a === "togglemcol") {
@@ -536,7 +536,7 @@ async function onGlobal(a) {
     return render();
   }
   if (a === "toggledue") {
-    extAPI.settings.set("showDue", !showDue());
+    setSetting("showDue", !showDue());
     return render();
   }
   if (a === "undo") return undo();
@@ -600,13 +600,14 @@ async function onGlobal(a) {
     return render();
   }
   if (a === "openplan") {
-    const plan = await ensureDayPlan(ui.date);
+    const plan = await act(() => ensureDayPlan(ui.date), "day plan");
+    if (!plan) return;
     closePanel();
     return api().ui.mainWindow.openBlock({ block: { uid: plan.planUid } });
   }
   if (a === "stoprunning") {
     const snap = snapshot();
-    if (snap.running) return act(() => stopSession(snap.running.open));
+    if (snap.running) return act(() => stopSession(snap.running.open), "stop timer");
   }
 }
 
@@ -1300,7 +1301,7 @@ async function nodeChoice(uid, v) {
     const t = today();
     const futurePools = () => {
       const out = [];
-      for (const y of new Set([t.getFullYear(), t.getFullYear() + 1]))
+      for (const y of planYears())
         for (const c of yearIndex(y).containers) {
           if (keyStart(c.key) < (c.key.startsWith("m:") ? new Date(t.getFullYear(), t.getMonth(), 1) : weekStartOf(t))) continue;
           out.push(...getPool(c.key).filter((e) => e.project && e.project.toLowerCase() === n.title.toLowerCase()).map((e) => ({ ...e, key: c.key })));
@@ -1907,7 +1908,8 @@ function parseWhen(w) {
   if (y != null && y < 100) y += 2000;
   let d = new Date(y ?? t.getFullYear(), mo, da);
   if (y == null && d < t) d = new Date(t.getFullYear() + 1, mo, da);
-  return isNaN(d) ? null : d;
+  // No such day (2/30, 13/5): Date would roll it over into another month.
+  return isNaN(d) || d.getMonth() !== mo || d.getDate() !== da ? null : d;
 }
 const WHEN_WORD = "(?:in )?\\d+ ?(?:days?|d|weeks?|wks?|w)|today|tod|tomorrow|tmr|tom|(?:(?:this|next) )?(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \\d{1,2}";
 const PLAN_WORD = `this[- ]?week|next[- ]?week|this[- ]?month|next[- ]?month|week|month|${WHEN_WORD}`;
@@ -1997,33 +1999,47 @@ async function ensureTodo(uid) {
   const s = getString(uid);
   if (s != null && !TODO_RE.test(s) && !DONE_RE.test(s)) await updateBlock(uid, `{{[[TODO]]}} ${s}`);
 }
+/* Commands on a Roam block: [label, undo label, ask]. ask(uid) asks anything it needs first and returns the write,
+ * or nothing to cancel; the write runs inside act(), so it can be undone. */
 const blockCommands = [
-  [`${APP}: Plan for today`, async (uid) => planForDay(uid, today())],
-  [`${APP}: Plan for tomorrow`, async (uid) => planForDay(uid, addDays(today(), 1))],
+  [`${APP}: Plan for today`, "plan for today", async (uid) => () => planForDay(uid, today())],
+  [`${APP}: Plan for tomorrow`, "plan for tomorrow", async (uid) => () => planForDay(uid, addDays(today(), 1))],
   [
     `${APP}: Plan for a day…`,
+    "plan for a day",
     async (uid) => {
       const d = await pickDate("Plan for which day?", false);
-      if (d) await planForDay(uid, d);
+      return d ? () => planForDay(uid, d) : null;
     },
   ],
-  [`${APP}: Add to this week`, async (uid) => place({ taskUid: uid }, { kind: "pool", title: weekTitle(today()) })],
-  [`${APP}: Add to this month`, async (uid) => place({ taskUid: uid }, { kind: "pool", title: monthTitle(today()) })],
+  [`${APP}: Add to this week`, "plan for this week", async (uid) => () => place({ taskUid: uid }, { kind: "pool", title: weekTitle(today()) })],
+  [`${APP}: Add to this month`, "plan for this month", async (uid) => () => place({ taskUid: uid }, { kind: "pool", title: monthTitle(today()) })],
   [
     `${APP}: Set due date…`,
+    "due date",
     async (uid) => {
       const d = await pickDate("Due date", true, snapshot().taskMap[uid]?.due);
-      if (d !== undefined) await setDue(uid, d);
+      return d !== undefined ? () => setDue(uid, d) : null;
     },
   ],
   [
     `${APP}: Move to project…`,
+    "move to project",
     async (uid) => {
       const node = await pickNode(organize(snapshot()));
-      if (node !== undefined) await setProject(uid, node);
+      return node !== undefined ? () => setProject(uid, node) : null;
     },
   ],
 ];
+async function runBlockCommand(uid, undoLabel, ask) {
+  if (!uid) return;
+  const write = await ask(uid);
+  if (!write) return;
+  await act(async () => {
+    await ensureTodo(uid);
+    await write();
+  }, undoLabel);
+}
 
 const TOPBAR_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5l2 2 3.5-3.5"/><path d="M3 16.5l2 2 3.5-3.5"/><path d="M12 7h9"/><path d="M12 17h9"/><path d="M12 12h6"/></svg>`;
 
@@ -2074,7 +2090,9 @@ function watchSidebar() {
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
+      if (!sidebarObserver) return; // unloaded meanwhile
       addSidebarLink();
+      addTopbarButton(); // also when Roam drew its top bar after we loaded
     });
   });
   sidebarObserver.observe(document.body, { childList: true, subtree: true });
@@ -2110,7 +2128,11 @@ function onload({ extensionAPI }) {
   document.addEventListener("mouseup", onRoamEdit, true);
   document.addEventListener("keyup", onRoamEdit, true);
   refreshFloatTimer();
-  floatTimer = setInterval(refreshFloatTimer, 30000);
+  floatTimer = setInterval(() => {
+    // Roam left open past midnight: watch the new day's note for timers.
+    if (floatDay !== ymd(today())) rewatchDay();
+    refreshFloatTimer();
+  }, 30000);
   watchProjectsPage();
   scheduleTTSync(3000);
   // Timers started or stopped from Roam itself (Time Tracker) show up within a couple of seconds.
@@ -2120,7 +2142,7 @@ function onload({ extensionAPI }) {
   } catch (e) {}
   // Better Tasks may load after us; pick up its configured attribute names once it's there.
   loadBTNames();
-  setTimeout(loadBTNames, 3000);
+  btTimer = setTimeout(loadBTNames, 3000);
   const cmd = (label, callback) => extensionAPI.ui.commandPalette.addCommand({ label, callback });
   // Cmd-Shift-P (Ctrl-Shift-P on Windows) by default; change it in Roam's Hotkeys settings.
   extensionAPI.ui.commandPalette.addCommand({ label: `${APP}: Open`, "default-hotkey": "defmod-shift-p", callback: () => togglePanel() });
@@ -2149,34 +2171,28 @@ function onload({ extensionAPI }) {
     },
   });
   api().ui.blockContextMenu.addCommand({
-    label: `${APP}: Start or stop the timer`,
+    label: TIMER_MENU,
     callback: async (ctx) => {
       let res;
       await act(async () => (res = await toggleTimerOn(ctx["block-uid"])), "timer");
       toast(res === "stopped" ? "Timer stopped" : "Timer started");
     },
   });
-  for (const [label, fn] of blockCommands) {
-    cmd(label, async () => {
+  for (const [label, undoLabel, ask] of blockCommands) {
+    cmd(label, () => {
       const f = api().ui.getFocusedBlock();
-      const uid = f && f["block-uid"];
-      if (!uid) return;
-      await ensureTodo(uid);
-      await fn(uid);
+      return runBlockCommand(f && f["block-uid"], undoLabel, ask);
     });
-    api().ui.blockContextMenu.addCommand({
-      label,
-      callback: async (ctx) => {
-        await ensureTodo(ctx["block-uid"]);
-        await fn(ctx["block-uid"]);
-      },
-    });
+    api().ui.blockContextMenu.addCommand({ label, callback: (ctx) => runBlockCommand(ctx["block-uid"], undoLabel, ask) });
   }
 }
 
 let floatTimer = null;
 let floatPull = null;
 let floatWatched = [];
+let floatDay = null;
+let btTimer = null;
+const TIMER_MENU = `${APP}: Start or stop the timer`;
 /* Edits made straight on the Projects page (not through the planner) also update the mirror. */
 let projWatch = null;
 function watchProjectsPage() {
@@ -2196,6 +2212,19 @@ function dayPlanWatch() {
   const id = `[:block/uid "${uid}"]`;
   api().data.addPullWatch(pattern, id, floatPull);
   floatWatched.push([pattern, id]);
+  floatDay = ymd(today());
+}
+function unwatchDays() {
+  try {
+    for (const [p, id] of floatWatched) api().data.removePullWatch(p, id, floatPull);
+  } catch (e) {}
+  floatWatched = [];
+}
+function rewatchDay() {
+  unwatchDays();
+  try {
+    api().data.addPullWatch && dayPlanWatch();
+  } catch (e) {}
 }
 function onRoamEdit(e) {
   if (!e.target.closest || !e.target.closest(`#${PANEL_ID}, .rp-modal-bg, #${FLOAT_ID}`)) invalidate();
@@ -2411,6 +2440,9 @@ function createSettingsPanel() {
 }
 
 function onunload() {
+  // First, so taking our buttons out of Roam's page doesn't put them straight back.
+  sidebarObserver?.disconnect();
+  sidebarObserver = null;
   for (const k of Object.keys(LABS)) labStop(k);
   stopProjectsWatch();
   document.removeEventListener("input", onRoamEdit, true);
@@ -2418,11 +2450,13 @@ function onunload() {
   document.removeEventListener("keyup", onRoamEdit, true);
   closePanel();
   clearInterval(floatTimer);
-  try {
-    for (const [p, id] of floatWatched) api().data.removePullWatch(p, id, floatPull);
-  } catch (e) {}
+  clearTimeout(btTimer);
+  clearTimeout(filterTimer);
+  clearTimeout(tipTimer);
+  unwatchDays();
   document.getElementById(FLOAT_ID)?.remove();
-  for (const [label] of blockCommands) {
+  document.getElementById("rp-notice")?.remove();
+  for (const label of [TIMER_MENU, ...blockCommands.map(([l]) => l)]) {
     try {
       api().ui.blockContextMenu.removeCommand({ label });
     } catch (e) {}
@@ -2430,7 +2464,6 @@ function onunload() {
   document.getElementById(STYLE_ID)?.remove();
   document.getElementById(STYLE_ID + "-font")?.remove();
   document.getElementById(TOPBAR_ID)?.remove();
-  sidebarObserver?.disconnect();
   document.getElementById(SIDEBAR_ID)?.remove();
   document.querySelectorAll(".rp-modal-bg").forEach((x) => x.remove());
 }

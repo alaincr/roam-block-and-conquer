@@ -89,13 +89,13 @@ function getTree() {
     roots.splice(roots.indexOf(r), 1);
   }
   sortRec(roots, 0, null);
-  hierTitles = Object.values(nodes).map((n) => n.title);
+  setHierTitles(Object.values(nodes).map((n) => n.title));
   const quiet = [...NODE_QUIET_TAGS].map((t) => new RegExp(`\\s*#(?:\\[\\[)?${reEsc(t)}(?:\\]\\])?(?![\\w\\-/])`, "gi"));
   for (const n of Object.values(nodes)) {
     // An estimate on the line (~24h) is the node's; tags add-ons keep there (#roadmap) aren't part of its name.
     n.estimate = parseEstimate(n.raw);
     n.tags = [...n.raw.matchAll(/(?:^|\s)#(?:\[\[([^\]]+)\]\]|([\w\-/]+))/g)].map((m) => (m[1] || m[2]).toLowerCase());
-    let core = entryCore(n.raw).replace(EST_RE, "$1");
+    let core = stripEstimate(entryCore(n.raw));
     for (const re of quiet) core = core.replace(re, "");
     n.label = core.replace(/#?\[\[([^\]]+)\]\]/g, "$1").replace(/\*\*|__/g, "").trim();
     n.type = n.tag || typeByDepth(n.depth);
@@ -345,7 +345,7 @@ async function syncStart(taskUid) {
 async function setEstimate(uid, mins) {
   const s = getString(uid);
   if (s == null) return;
-  let n = s.replace(EST_RE, (m, sp, h, mm) => (h || mm ? sp : m)).replace(/ {2,}/g, " ").replace(/\s+$/, "");
+  let n = stripEstimate(s).replace(/ {2,}/g, " ").replace(/\s+$/, "");
   if (mins) n = `${n} ~${estText(mins)}`;
   if (n !== s) await updateBlock(uid, n);
 }
@@ -571,9 +571,9 @@ async function deleteTimeBlock(date, sec) {
     const plan = getDayPlans()[ymd(date)];
     let to = plan.sections.find((s) => s.uid !== sec.uid && s.start == null);
     if (!to) {
-      const label = String(setting("defaultSections", "Anytime")).split(",").map((x) => x.trim()).filter(Boolean)[0] || "Anytime";
-      await createSection(plan.planUid, label);
-      to = getDayPlans()[ymd(date)].sections.find((s) => s.label === label && s.start == null);
+      // The first default section without a time (Anytime, or a part of the day), never a timed one.
+      const label = String(setting("defaultSections", "Anytime")).split(",").map((x) => x.trim()).find((x) => x && parseBlock(x).start == null) || "Anytime";
+      to = { uid: await createSection(plan.planUid, label) };
     }
     for (const e of sec.entries) await moveBlock(e.uid, to.uid, "last");
   }
@@ -629,6 +629,8 @@ async function loadTemplate(tpl, ws, mode) {
   for (let i = 0; i < 7; i++) {
     const d = addDays(ws, i);
     const labels = templateDay(tpl, d) || [];
+    // A day the template leaves empty gets no new Day plan (and no new daily note); one already there is still cleared.
+    if (!labels.length && (mode !== "replace" || !getDayPlans()[ymd(d)])) continue;
     const plan = await ensureDayPlan(d, { empty: true });
     if (mode === "replace") for (const s of plan.sections) if (!s.entries.length) await deleteBlock(s.uid);
     const now = getDayPlans()[ymd(d)];
@@ -785,7 +787,7 @@ function pickDate(title, allowClear, current) {
 }
 /* Change an entry on the Projects page to a category, project or milestone (by its tag; checkbox follows). */
 async function setNodeType(n, type) {
-  let s = n.raw.replace(new RegExp(TYPE_TAG_RE.source, "gi"), "").trim();
+  let s = (getString(n.uid) ?? n.raw).replace(new RegExp(TYPE_TAG_RE.source, "gi"), "").trim();
   if (type === "category") s = s.replace(TODO_RE, "").replace(DONE_RE, "").trim();
   else if (!TODO_RE.test(s) && !DONE_RE.test(s)) s = `{{[[TODO]]}} ${s}`;
   // A top-level entry is a category by default, so it needs no tag.
@@ -820,7 +822,7 @@ async function setPlan(uid, level, date, opts = {}) {
     if (level === "week") return key === weekTitle(date);
     return !opts.removeSpecific; // planning a month: weeks are more specific
   };
-  for (const y of new Set([t.getFullYear(), t.getFullYear() + 1, date ? date.getFullYear() : t.getFullYear()]))
+  for (const y of planYears(date))
     for (const c of yearIndex(y).containers) {
       const isM = c.key.startsWith("m:");
       if (keyStart(c.key) < (isM ? curMonth : curWeek)) continue;
@@ -864,7 +866,9 @@ function askGeneral(specific, target) {
  * Mirror blocks have uids "bc-" + the Projects-page block's uid, so they're recognisable and stable
  * (Time Tracker can match by text, page ref or block ref; renames carry over). Writes skip undo on purpose. */
 const TT_PAGE = "roam/depot/time tracker";
-const isMirror = (uid) => uid.length === 12 && uid.startsWith("bc-");
+// Mirrors of Roam's 9-character uids are 12 long; longer for imported blocks with longer uids. A block of the user's own
+// (9 characters) can't be mistaken for one.
+const isMirror = (uid) => uid.length >= 12 && uid.startsWith("bc-");
 let ttBusy = false;
 let ttAgain = false;
 let ttTimer = null;
@@ -914,7 +918,9 @@ async function syncTimeTracker() {
           }
         }
       }
-      // Keep the user's own blocks first, then ours in the Projects page's order.
+      // Keep the user's own blocks first, then ours in the Projects page's order. Read fresh: the writes above
+      // skip the helpers, so the cached children are from before them.
+      invalidate();
       const kids = childrenOf(parentUid);
       const ours = kids.filter((k) => isMirror(k.uid)).map((k) => k.uid);
       const order = open.map((n) => `bc-${n.uid}`);
@@ -933,6 +939,7 @@ async function syncTimeTracker() {
   } catch (e) {
     console.error("[block-and-conquer] time tracker sync", e);
   } finally {
+    invalidate();
     ttBusy = false;
     if (ttAgain) {
       ttAgain = false;
@@ -946,19 +953,24 @@ async function syncTimeTracker() {
 function taskFootprint(uid) {
   const t = today();
   const pools = [];
-  for (const y of new Set([t.getFullYear() - 1, t.getFullYear(), t.getFullYear() + 1]))
+  for (const y of new Set([t.getFullYear() - 1, ...planYears()]))
     for (const c of yearIndex(y).containers) for (const e of getPool(c.key)) if (e.taskUid === uid) pools.push(e);
   const days = Object.values(getDayPlans()).flatMap((p) => p.sections.flatMap((s) => s.entries)).filter((e) => e.taskUid === uid);
   return { pools, days, kids: childrenOf(uid).length };
+}
+/* A task's day entries come off its plans; ones with tracked time (logged under them or on the entry line itself) stay
+ * as a record, with the task's text in place of the reference. */
+async function keepTimeRecords(uid, days, text) {
+  for (const e of days) {
+    if (e.minutes > 0 || (e.sessions && e.sessions.length)) await updateBlock(e.uid, e.raw.split(`((${uid}))`).join(text || "(task)"));
+    else await deleteBlock(e.uid);
+  }
 }
 async function deleteTask(uid) {
   const text = plain(getString(uid) || "");
   const f = taskFootprint(uid);
   for (const e of f.pools) await deleteBlock(e.uid);
-  for (const e of f.days) {
-    if (e.sessions && e.sessions.length) await updateBlock(e.uid, text);
-    else await deleteBlock(e.uid);
-  }
+  await keepTimeRecords(uid, f.days, text);
   await deleteBlock(uid);
 }
 /* Keep the block but stop it being a task: its {{[[TODO]]}} comes off, and so do its plans (tracked time stays as a
@@ -968,10 +980,7 @@ async function untaskBlock(uid) {
   const text = plain(s);
   const f = taskFootprint(uid);
   for (const e of f.pools) await deleteBlock(e.uid);
-  for (const e of f.days) {
-    if (e.sessions && e.sessions.length) await updateBlock(e.uid, text);
-    else await deleteBlock(e.uid);
-  }
+  await keepTimeRecords(uid, f.days, text);
   await updateBlock(uid, s.replace(TODO_RE, "").replace(/^\s+/, ""));
 }
 /* Resolves to "delete", "keep" (keep the block, remove the to-do) or false. */
@@ -995,7 +1004,7 @@ function confirmDeleteTask(uid) {
 }
 
 async function setNodeDue(n, date) {
-  let s = n.raw.replace(DUE_STRIP_RE, "");
+  let s = (getString(n.uid) ?? n.raw).replace(DUE_STRIP_RE, "");
   const tag = s.match(TYPE_TAG_RE);
   const due = date ? ` due [[${dayTitle(date)}]]` : "";
   // Keep the type tag last: "[[Writing]] due [[…]] #project".
@@ -1033,7 +1042,11 @@ async function renameNode(n, name) {
     await renamePage(pu, n.title, name);
     return true;
   }
-  await updateBlock(n.uid, n.raw.includes(n.label) ? n.raw.replace(n.label, name) : `${name} ${n.raw}`.trim());
+  // Only the text after the checkbox, so a name like "DO" can't land inside {{[[TODO]]}}.
+  const raw = getString(n.uid) ?? n.raw;
+  const box = (raw.match(BOX_RE) || [""])[0];
+  const rest = raw.slice(box.length);
+  await updateBlock(n.uid, box + (rest.includes(n.label) ? rest.replace(n.label, () => name) : `${name} ${rest}`.trim()));
   return true;
 }
 /* The page a node's name links to, if any (renaming the node renames that page). */
@@ -1209,8 +1222,10 @@ function pickGoal(title, cur, weekOnly, note) {
 
 /* The running timer, floating over Roam's own pages while the planner is closed. */
 const FLOAT_ID = "rp-floattimer";
+// Today's and yesterday's plans only (a timer can run past midnight), read fresh: this runs every 30 seconds.
 function findRunning() {
-  for (const p of Object.values(getDayPlans())) for (const s of p.sections) for (const e of s.entries) if (e.open && e.taskUid) return e;
+  const t = today();
+  for (const p of Object.values(getDayPlans([t, addDays(t, -1)]))) for (const s of p.sections) for (const e of s.entries) if (e.open && e.taskUid) return e;
   return null;
 }
 function refreshFloatTimer() {
@@ -1411,7 +1426,7 @@ const hiddenTags = () =>
     .map((x) => x.trim().replace(/^#/, "").toLowerCase())
     .filter(Boolean);
 async function setHiddenTags(list) {
-  extAPI.settings.set("hiddenTags", [...new Set(list)].join(", "));
+  setSetting("hiddenTags", [...new Set(list)].join(", "));
 }
 
 /* Who a tracked task belongs to, and its tags: {node, own:[tags], around:[tags], raw, done, estimate}. */
@@ -1436,12 +1451,18 @@ function taskFacts(uid, snap, org) {
 }
 
 /* Minutes logged in a day-plan entry, up to a time of day (for comparing "the same point" of an earlier period). */
-function entryMinutes(e, untilMin, isToday) {
-  if (untilMin == null) return e.minutes + (isToday && e.open ? openMinutes(e.open) : 0);
+function entryMinutes(e, untilMin, live) {
+  if (untilMin == null) return e.minutes + (live && e.open ? openMinutes(e.open) : 0);
   let n = minutesIn(e.raw);
   for (const x of e.sessions) {
-    const m = x.raw.match(/^`(\d{1,2}):(\d{2})`/);
-    if (m && +m[1] * 60 + +m[2] <= untilMin) n += minutesIn(x.raw);
+    const m = x.raw.match(/^`(\d{1,2}):(\d{2})`(?:\s*-\s*`(\d{1,2}):(\d{2})`)?/);
+    if (!m) continue;
+    const from = +m[1] * 60 + +m[2];
+    if (from > untilMin) continue;
+    const to = m[3] != null ? +m[3] * 60 + +m[4] : null;
+    const logged = minutesIn(x.raw);
+    // A session still going at that time counts only up to it.
+    n += to != null && to >= from && to > untilMin ? Math.min(logged, untilMin - from) : logged;
   }
   return n;
 }
@@ -1465,7 +1486,8 @@ function statsData(range, snap) {
     const until = range.cutoff && sameDay(p.date, range.cutoff.date) && !sameDay(p.date, t0) ? range.cutoff.min : null;
     for (const s of p.sections)
       for (const e of s.entries) {
-        const mins = entryMinutes(e, until, sameDay(p.date, t0));
+        // A running timer counts on its day: today, or yesterday if it was started before midnight.
+        const mins = entryMinutes(e, until, sameDay(p.date, t0) || sameDay(p.date, addDays(t0, -1)));
         if (mins > 0) items.push({ date: p.date, sec: s, e, mins });
       }
   }

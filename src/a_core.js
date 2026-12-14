@@ -1,5 +1,5 @@
 /*
- * Block & Conquer v0.7.14
+ * Block & Conquer v0.7.15
  * A planning layer for Roam Research.
  *
  *  Tasks        every open {{[[TODO]]}} in the graph, wherever it was written.
@@ -17,7 +17,7 @@
  *               ("9:00-11:00 Deep work"); grandchildren are ((task)) entries.
  *  Timers       child blocks of a day entry, Time Tracker format: `10:05` - `10:40` (**35'**)
  */
-const VERSION = "0.7.14";
+const VERSION = "0.7.15";
 const REPO_URL = "https://github.com/ymshulman/roam-block-and-conquer";
 /* Add-ons (the labs branch) plug in here instead of editing core code:
  * toolbar: [(view) => html]          buttons before Stats
@@ -135,12 +135,16 @@ const DAY_PLAN = "Day plan";
 
 const TODO_RE = /^\{\{\[\[TODO\]\]\}\}\s*|^\{\{TODO\}\}\s*/;
 const DONE_RE = /^\{\{\[\[DONE\]\]\}\}\s*|^\{\{DONE\}\}\s*/;
+// The checkbox at the start of a line, either way Roam writes it ({{[[TODO]]}} or {{TODO}}), open or done.
+const BOX_RE = /^\s*\{\{(?:\[\[)?(?:TODO|DONE)(?:\]\])?\}\}\s*/;
 // Inline due dates: "due [[December 20th, 2026]]" (also "due: [[…]]" and the older "📅 [[…]]").
 const DUE_RE = /(?:📅|\bdue:?)\s*\[\[([^\]]+)\]\]/i;
 const DUE_STRIP_RE = /\s*(?:📅|\bdue:?)\s*\[\[[^\]]+\]\]/gi;
 const SOMEDAY_RE = /\s*#someday\b/gi;
 // Time estimates on a task line: ~15m, ~1h, ~1h30m, ~1.5h.
 const EST_RE = /(^|\s)~(?!~)\s?(?:(\d+(?:[.,]\d+)?)\s?h)?\s?(?:(\d+)\s?m(?:in)?)?(?=$|[\s.,;)])/gi;
+// Takes estimates off a line; a lone ~ (as in "~ 50 people") isn't one and stays.
+const stripEstimate = (s) => String(s ?? "").replace(EST_RE, (m, sp, h, mm) => (h || mm ? sp : m));
 const REF_RE = /\(\(([^()\s]+)\)\)/;
 const ELAPSED_RE = /\(\*\*(?:(\d+)\s*h\s*)?(\d+)\s*'\*\*\)/g;
 const OPEN_SESSION_RE = /^`(\d{1,2}):(\d{2})`\s*$/;
@@ -268,6 +272,14 @@ function weekStartOf(d) {
   x.setHours(0, 0, 0, 0);
   return addDays(x, -((x.getDay() - ws + 7) % 7));
 }
+/* Year pages that can hold plans from this week on: the current week can start on last year's page (Jan 1 in a week
+ * that began in December), and the dates passed in add their own years. */
+function planYears(...dates) {
+  const t = today();
+  const ys = [weekStartOf(t).getFullYear(), t.getFullYear(), t.getFullYear() + 1];
+  for (const d of dates) if (d) ys.push(weekStartOf(d).getFullYear(), d.getFullYear());
+  return [...new Set(ys)];
+}
 const monthKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 /* Month and week plans are blocks on the year page, addressed by key: "m:2026-12", "w:2026-11-29". */
 const weekTitle = (d) => `w:${ymd(weekStartOf(d))}`;
@@ -331,6 +343,8 @@ const q = (query, ...args) => api().data.q(query, ...args);
 const gen = () => api().util.generateUID();
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Links from outside the graph's own text (calendar events, photos) open only if they're web addresses.
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "");
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function getString(uid) {
@@ -353,11 +367,16 @@ function parentOf(uid) {
   const r = q("[:find ?pu ?o :in $ ?u :where [?b :block/uid ?u] [?p :block/children ?b] [?p :block/uid ?pu] [?b :block/order ?o]]", uid);
   return r.length ? { parent: r[0][0], order: r[0][1] } : null;
 }
+// What a deleted block needs to come back as it was: its text, heading and whether it was collapsed.
 function subtree(uid) {
-  return { uid, string: getString(uid) ?? "", children: childrenOf(uid).map((c) => subtree(c.uid)) };
+  const r = api().data.pull("[:block/string :block/heading :block/open]", [":block/uid", uid]) || {};
+  return { uid, string: r[":block/string"] ?? "", heading: r[":block/heading"], open: r[":block/open"], children: childrenOf(uid).map((c) => subtree(c.uid)) };
 }
 async function restoreTree(node, parent, order) {
-  await api().data.block.create({ location: { "parent-uid": parent, order }, block: { uid: node.uid, string: node.string } });
+  const block = { uid: node.uid, string: node.string };
+  if (node.heading) block.heading = node.heading;
+  if (node.open === false) block.open = false;
+  await api().data.block.create({ location: { "parent-uid": parent, order }, block });
   for (let i = 0; i < node.children.length; i++) await restoreTree(node.children[i], node.uid, i);
 }
 
@@ -416,19 +435,30 @@ function childrenOf(uid) {
 }
 
 let hierTitles = [];
+// Every project tag in two patterns (#[[Title]] and #Title), rebuilt when the titles change, so plain() doesn't
+// build two regexes per title on every call.
+let hierRes = [];
+function setHierTitles(titles) {
+  hierTitles = titles;
+  const list = [...new Set(titles.filter(Boolean))].sort((a, b) => b.length - a.length);
+  const bare = list.filter((h) => /^[\w\-/]+$/.test(h));
+  hierRes = [
+    list.length && new RegExp(`\\s*#\\[\\[(?:${list.map(reEsc).join("|")})\\]\\]`, "g"),
+    bare.length && new RegExp(`\\s*#(?:${bare.map(reEsc).join("|")})(?![\\w\\-/])`, "g"),
+  ].filter(Boolean);
+}
 /* Plain text for display: drop checkbox, inline due/someday and project tags; resolve one level of block refs. */
-function plain(s, tags = null) {
+function plain(s, tags = null, depth = 0) {
   if (!s) return "";
   // Hide inline due marks only when the link really is a date ("due [[Steve]]" stays as written).
-  let t = s.replace(TODO_RE, "").replace(DONE_RE, "").replace(DUE_STRIP_RE, (m) => (titleToDate(m.match(/\[\[([^\]]+)\]\]/)[1]) ? "" : m)).replace(SOMEDAY_RE, "").replace(EST_RE, (m, sp, h, mm) => (h || mm ? sp : m));
-  for (const h of hierTitles) {
-    t = t.replace(new RegExp(`\\s*#\\[\\[${reEsc(h)}\\]\\]`, "g"), "");
-    if (/^[\w\-/]+$/.test(h)) t = t.replace(new RegExp(`\\s*#${reEsc(h)}(?![\\w\\-/])`, "g"), "");
-  }
+  let t = s.replace(TODO_RE, "").replace(DONE_RE, "").replace(DUE_STRIP_RE, (m) => (titleToDate(m.match(/\[\[([^\]]+)\]\]/)[1]) ? "" : m)).replace(SOMEDAY_RE, "");
+  t = stripEstimate(t);
+  for (const re of hierRes) t = t.replace(re, "");
   t = t.replace(/\[([^\]]*)\]\(\(\(([^()\s]+)\)\)\)/g, "$1");
   t = t.replace(/\(\(([^()\s]+)\)\)/g, (m, uid) => {
-    const r = getString(uid);
-    return r == null ? m : plain(r);
+    // One level only: a block that refers to itself (or two that refer to each other) would never end.
+    const r = depth ? null : getString(uid);
+    return r == null ? m : plain(r, null, depth + 1);
   });
   for (const f of ADDONS.strip) {
     const r = f(t); // a lab can take its own tags out of the text (Collaboration: people)
@@ -553,7 +583,7 @@ function setColorFor(name, color) {
   const m = { ...colorMap() };
   if (color) m[colorKey(name)] = color;
   else delete m[colorKey(name)];
-  extAPI.settings.set("blockColors", m);
+  setSetting("blockColors", m);
 }
 const colorCls = (name) => (colorFor(name) ? `rp-c-${colorFor(name)}` : "");
 
@@ -613,15 +643,28 @@ function getTasks() {
     });
 }
 
-/* All day plans: { "2026-12-02": { date, planUid, sections:[{uid,label,order,start,end,name,entries}] } } */
-function getDayPlans() {
-  const plans = {};
+/* All day plans: { "2026-12-02": { date, planUid, sections:[{uid,label,order,start,end,name,entries}] } }
+ * Read once until the graph changes (shared by every caller; nobody changes what it returns). With days, only those
+ * days' plans, read fresh (the floating timer looks at today and yesterday every 30 seconds). */
+function getDayPlans(days = null) {
   const labels = !planTag() ? [DAY_PLAN] : planUntagged() ? [dayPlanLabel(), DAY_PLAN] : [dayPlanLabel()];
-  const planRows = q(
-    `[:find ?puid ?pt ?s :in $ [?s ...] :where [?plan :block/string ?s]
-      [?plan :block/uid ?puid] [?plan :block/page ?pg] [?pg :node/title ?pt]]`,
-    labels
-  );
+  if (!days) return cached(`dayPlans:${labels.join("|")}`, () => readDayPlans(labels, null));
+  return readDayPlans(labels, days.map(dayUid));
+}
+function readDayPlans(labels, pageUids) {
+  const plans = {};
+  const planRows = pageUids
+    ? q(
+        `[:find ?puid ?pt ?s :in $ [?s ...] [?pgu ...] :where [?pg :block/uid ?pgu] [?pg :node/title ?pt]
+          [?plan :block/page ?pg] [?plan :block/string ?s] [?plan :block/uid ?puid]]`,
+        labels,
+        pageUids
+      )
+    : q(
+        `[:find ?puid ?pt ?s :in $ [?s ...] :where [?plan :block/string ?s]
+          [?plan :block/uid ?puid] [?plan :block/page ?pg] [?pg :node/title ?pt]]`,
+        labels
+      );
   const byUid = {};
   // A tagged plan wins over an untagged one on the same day.
   planRows.sort((a, b) => labels.indexOf(b[2]) - labels.indexOf(a[2]));

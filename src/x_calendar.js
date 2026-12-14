@@ -67,7 +67,8 @@ async function calFetch(from, to, quiet) {
 /* The first time a week (Schedule) or day (Today) is shown, its events are fetched once by themselves. */
 function calAuto(from, to) {
   const k = `${ymd(from)}:${ymd(to)}`;
-  if (CAL.tried[k] || !calApi() || calDays(from, to).every((d) => CAL.fetched[ymd(d)])) return;
+  // Not while another fetch runs (it would return at once and this week would never be tried again).
+  if (CAL.tried[k] || CAL.loading || !calApi() || calDays(from, to).every((d) => CAL.fetched[ymd(d)])) return;
   CAL.tried[k] = true;
   setTimeout(() => calFetch(from, to, true), 0);
 }
@@ -129,12 +130,12 @@ CAL_LAB.schedDay.push((d, { startMin, endMin, ppm }) => {
       const top = (Math.max(e.start, startMin) - startMin) * ppm;
       const h = Math.max(14, (Math.min(e.end, endMin) - Math.max(e.start, startMin)) * ppm);
       const w = 44 / n;
-      return `<a class="rp-calev ${e.free ? "rp-calfree" : ""} ${h < 30 ? "rp-short" : ""}" ${e.link ? `href="${esc(e.link)}" target="_blank" rel="noopener"` : ""} style="top:${top}px;height:${h}px;right:${3 + e.lane * w}%;width:${w - 1}%" title="${esc(`${tmRange(e.start, e.end)} ${e.title}${e.where ? `\n${e.where}` : ""}\n(Google Calendar)`)}"><b>${esc(e.title)}</b><small>${tmRange(e.start, e.end)}</small></a>`;
+      return `<a class="rp-calev ${e.free ? "rp-calfree" : ""} ${h < 30 ? "rp-short" : ""}" ${safeUrl(e.link) ? `href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener"` : ""} style="top:${top}px;height:${h}px;right:${3 + e.lane * w}%;width:${w - 1}%" title="${esc(`${tmRange(e.start, e.end)} ${e.title}${e.where ? `\n${e.where}` : ""}\n(Google Calendar)`)}"><b>${esc(e.title)}</b><small>${tmRange(e.start, e.end)}</small></a>`;
     })
     .join("");
   const untimed = evs
     .filter((e) => e.allDay)
-    .map((e) => `<a class="rp-calchip" ${e.link ? `href="${esc(e.link)}" target="_blank" rel="noopener"` : ""} title="${esc(`${e.title} (all day, Google Calendar)`)}">${esc(e.title)}</a>`)
+    .map((e) => `<a class="rp-calchip" ${safeUrl(e.link) ? `href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener"` : ""} title="${esc(`${e.title} (all day, Google Calendar)`)}">${esc(e.title)}</a>`)
     .join("");
   return { col, untimed };
 });
@@ -145,7 +146,7 @@ CAL_LAB.dayEvents.push((d) => {
   calAuto(d, d);
   const evs = CAL.days[ymd(d)] || [];
   const rows = evs
-    .map((e) => `<a class="rp-calrow ${e.free ? "rp-calfree" : ""}" ${e.link ? `href="${esc(e.link)}" target="_blank" rel="noopener"` : ""}><span class="rp-caltime">${e.allDay ? "All day" : tmRange(e.start, e.end)}</span><span class="rp-caltitle">${esc(e.title)}</span>${e.where ? `<span class="rp-calwhere">${esc(e.where)}</span>` : ""}</a>`)
+    .map((e) => `<a class="rp-calrow ${e.free ? "rp-calfree" : ""}" ${safeUrl(e.link) ? `href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener"` : ""}><span class="rp-caltime">${e.allDay ? "All day" : tmRange(e.start, e.end)}</span><span class="rp-caltitle">${esc(e.title)}</span>${e.where ? `<span class="rp-calwhere">${esc(e.where)}</span>` : ""}</a>`)
     .join("");
   const fetched = CAL.fetched[ymd(d)];
   return `<section class="rp-calday"><div class="rp-calhead"><span class="rp-colhead rp-inline">Calendar</span>${calStatus(d, d)}<span style="flex:1"></span><button class="rp-pill rp-tiny" data-calrefresh="${ymd(d)}:${ymd(d)}" title="Get today's events from Google Calendar again">↻ Refresh</button></div>
@@ -175,8 +176,9 @@ function calMouseDown(e) {
   CAL.nagged = Date.now();
   toast(t ? `Your calendar was last updated ${calAgo(t)}. Click ↻ Calendar above to see any new events.` : "Click ↻ Calendar above to see this week's events while you lay it out.");
 }
-CAL_LAB.load.push(() => document.addEventListener("mousedown", calMouseDown, true));
-CAL_LAB.unload.push(() => document.removeEventListener("mousedown", calMouseDown, true));
+const calMouseDownGuarded = labGuard(CAL_LAB, calMouseDown);
+CAL_LAB.load.push(() => document.addEventListener("mousedown", calMouseDownGuarded, true));
+CAL_LAB.unload.push(() => document.removeEventListener("mousedown", calMouseDownGuarded, true));
 
 
 /* ---- labs: calendar (styles) ---- */

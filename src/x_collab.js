@@ -12,14 +12,20 @@ const CO_LAB = labHooks("collab", "Collaboration", "For shared graphs. People on
 /* ---- labs: collaboration (people) ---- */
 const coOn = () => labsOn("collab");
 const coMe = () => String(ui.coMe ?? setting("collabMe", "") ?? "").trim();
-const coFmt = () => String(setting("collabFormat", "[[{name}]]") || "[[{name}]]").trim();
+// While the setting is being typed it can lack {name}; the default stands in until it has one.
+const coFmt = () => {
+  const f = String(setting("collabFormat", "[[{name}]]") || "").trim();
+  return f.includes("{name}") ? f : "[[{name}]]";
+};
 const coPlansFmt = () => "[[Plans/{name}]]"; // the same for every graph
 const coLens = () => (coOn() && coMe() ? ui.coLens || setting("collabLens", "mine") : "all");
 const coSame = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 const coIsMe = (name) => coSame(name, coMe());
 const peopleTitle = () => `${prefix()}/People`;
-NODE_ATTRS.owner = NODE_ATTRS.owners = "owner";
-NODE_ATTRS.watching = NODE_ATTRS.watchers = "watching";
+// Owner:: and Watching:: lines on projects and milestones are read only while the lab is on.
+const CO_ATTRS = { owner: "owner", owners: "owner", watching: "watching", watchers: "watching" };
+CO_LAB.load.push(() => Object.assign(NODE_ATTRS, CO_ATTRS));
+CO_LAB.unload.push(() => Object.keys(CO_ATTRS).forEach((k) => delete NODE_ATTRS[k]));
 
 /* How a person is written, and how to find people in text. A plain [[{name}]] format can't tell people from other
  * pages, so then only people on the roster count; a format with something of its own ([[People/{name}]], #{name}) finds
@@ -46,7 +52,7 @@ function coRoster() {
       const a = {};
       for (const c of childrenOf(b.uid))
         if (isAttrLine(c.string)) a[c.string.slice(0, c.string.indexOf("::")).trim().toLowerCase()] = c.string.slice(c.string.indexOf("::") + 2).trim();
-      const photo = (String(a.photo || "").match(/!\[[^\]]*\]\(([^)]+)\)/) || String(a.photo || "").match(/(https?:\/\/\S+)/) || [])[1] || null;
+      const photo = safeUrl((String(a.photo || "").match(/!\[[^\]]*\]\(([^)]+)\)/) || String(a.photo || "").match(/(https?:\/\/\S+)/) || [])[1]) || null;
       return { name: m[1].trim(), uid: b.uid, photo, roamUser: a["roam user"] || "", former: /former|archived|inactive/i.test(a.status || "") };
     })
     .filter(Boolean);
@@ -191,11 +197,17 @@ const coDefault = (n) => (/^own/i.test(setting(n.type === "milestone" ? "collabM
 /* Today, Mine + progress: the milestones of the projects you're on, in a column on the right. */
 function coDone(full) {
   if (full.coDone) return full.coDone;
-  const rows = q(`[:find ?uid ?s ?pt :where [?d :node/title "DONE"] [?b :block/refs ?d] [?b :block/string ?s] [?b :block/uid ?uid] [?b :block/page ?p] [?p :node/title ?pt]]`);
   const org = organize(full);
   const by = {};
+  // Only done tasks that name a category, project or milestone (or sit on its page), not every DONE in the graph.
+  const titles = org.tree ? [...new Set(Object.values(org.tree.nodes).map((n) => n.title).filter(Boolean))] : [];
+  if (!titles.length) return (full.coDone = by);
+  const rows = q(
+    `[:find ?uid ?s ?pt :in $ [?t ...] :where [?d :node/title "DONE"] [?b :block/refs ?d] [?r :node/title ?t] (or [?b :block/refs ?r] [?b :block/page ?r]) [?b :block/string ?s] [?b :block/uid ?uid] [?b :block/page ?p] [?p :node/title ?pt]]`,
+    titles
+  );
   for (const [, s, pt] of rows) {
-    if (pt === projectsTitle()) continue;
+    if (pt === projectsTitle() || !DONE_RE.test(s)) continue; // done tasks, not blocks that just mention [[DONE]]
     const links = [...s.matchAll(/\[\[([^\]]+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
     // The deepest node it names (else its page), and everything above it, like an open task.
     const named = links.map((t) => nodeByTitle(org, t)).filter(Boolean);
@@ -344,7 +356,7 @@ CO_LAB.click.push((t) => {
   if ((el = t.closest("[data-colens]"))) {
     // Switch at once in memory; saving the choice to Roam's settings happens in the background.
     ui.coLens = el.dataset.colens;
-    extAPI.settings.set("collabLens", el.dataset.colens);
+    setSetting("collabLens", el.dataset.colens);
     if (el.dataset.colens !== "all") ui.coViewAs = null;
     invalidate();
     render();
@@ -385,7 +397,7 @@ CO_LAB.click.push((t) => {
     promptBox("Who are you? Your name as it's written in the graph", "e.g. Ana Ruiz", "").then((v) => {
       if (!v) return;
       ui.coMe = v;
-      extAPI.settings.set("collabMe", v);
+      setSetting("collabMe", v);
       act(() => coAddToRoster(v), "add yourself");
     });
     return true;
@@ -399,8 +411,8 @@ function coHideStyle() {
   document.getElementById(CO_STYLE)?.remove();
   if (!coOn() || !coMe() || setting("collabHide", true) === false) return;
   const f = coPlansFmt().replace(/^#/, "").replace(/^\[\[/, "").replace(/\]\]$/, "");
-  const pre = f.slice(0, f.indexOf("{name}")).replace(/"/g, '\\"');
-  const mine = f.replace("{name}", coMe()).replace(/"/g, '\\"');
+  const pre = window.CSS.escape(f.slice(0, f.indexOf("{name}")));
+  const mine = window.CSS.escape(f.replace("{name}", coMe()));
   const s = document.createElement("style");
   s.id = CO_STYLE;
   s.textContent = `.roam-block-container:has(> .rm-block-main [data-tag^="${pre}"]):not(:has(> .rm-block-main [data-tag="${mine}" i])){display:none}`;

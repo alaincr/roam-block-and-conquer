@@ -1,0 +1,121 @@
+// Unit tests for the pure parts (dates, parsing, stats arithmetic): node --test test/unit.mjs (after ./build.sh).
+// No dependencies: extension.js runs in a small sandbox with just enough of Roam and the browser to load.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const EXPOSE = ["parseWhen", "plain", "stripEstimate", "parseEstimate", "parseBlock", "planYears", "weekStartOf", "entryMinutes", "statsGoals", "safeUrl", "BOX_RE", "today", "addDays", "ymd"];
+
+function load({ now = new Date(2026, 11, 14, 12, 0), blocks = {}, settings = {} } = {}) {
+  const RealDate = Date;
+  // A clock that can be set: new Date() and Date.now() say `now`; new Date(y, m, d) still works.
+  class FakeDate extends RealDate {
+    constructor(...a) {
+      super(...(a.length ? a : [now.getTime()]));
+    }
+    static now() {
+      return now.getTime();
+    }
+  }
+  const el = () => ({ style: {}, classList: { add() {}, remove() {}, contains: () => false }, appendChild() {}, addEventListener() {}, remove() {}, querySelector: () => null, querySelectorAll: () => [] });
+  const window = {
+    CSS: { escape: (s) => String(s).replace(/[^\w-]/g, (c) => `\\${c}`) },
+    roamAlphaAPI: {
+      data: { q: () => [], pull: (_, [, uid]) => (uid in blocks ? { ":block/string": blocks[uid] } : null) },
+      util: { dateToPageTitle: (d) => d.toDateString(), dateToPageUid: (d) => `${d.getMonth() + 1}-${d.getDate()}-${d.getFullYear()}`, pageTitleToDate: () => null },
+    },
+  };
+  const ctx = {
+    window,
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, body: el(), head: el(), documentElement: {} },
+    Date: FakeDate,
+    Intl,
+    console,
+    setTimeout: () => 0,
+    clearTimeout() {},
+    setInterval: () => 0,
+    clearInterval() {},
+    requestAnimationFrame: () => 0,
+  };
+  vm.createContext(ctx);
+  const src = readFileSync(new URL("../extension.js", import.meta.url), "utf8").replace(/^export default .*$/m, "");
+  vm.runInContext(
+    `${src}
+     extAPI = { settings: { get: (k) => (${JSON.stringify(settings)})[k], set() {} } };
+     globalThis.__t = { ${EXPOSE.join(", ")} };`,
+    ctx
+  );
+  return ctx.__t;
+}
+
+test("parseWhen: real dates only", () => {
+  const t = load();
+  assert.equal(t.ymd(t.parseWhen("12/23")), "2026-12-23");
+  assert.equal(t.ymd(t.parseWhen("dec 23")), "2026-12-23");
+  assert.equal(t.ymd(t.parseWhen("1/5")), "2027-01-05"); // already past this year: next year
+  assert.equal(t.parseWhen("2/30"), null);
+  assert.equal(t.parseWhen("13/5"), null);
+  assert.equal(t.parseWhen("feb 30"), null);
+  assert.equal(t.ymd(t.parseWhen("3d")), "2026-12-17");
+});
+
+test("plain: a block that refers to itself doesn't recurse forever", () => {
+  const t = load({ blocks: { aaaaaaaaa: "see ((aaaaaaaaa))", bbbbbbbbb: "A ((ccccccccc))", ccccccccc: "B ((bbbbbbbbb))" } });
+  assert.equal(t.plain("{{[[TODO]]}} ((aaaaaaaaa))"), "see ((aaaaaaaaa))");
+  assert.equal(t.plain("((bbbbbbbbb))"), "A ((ccccccccc))");
+});
+
+test("estimates: a lone ~ stays, real ones come off", () => {
+  const t = load();
+  assert.equal(t.stripEstimate("Write intro ~45m").trim(), "Write intro");
+  assert.equal(t.stripEstimate("about ~ 50 people"), "about ~ 50 people");
+  assert.equal(t.parseEstimate("Draft ~1h30m"), 90);
+});
+
+test("checkbox prefix: both ways Roam writes it", () => {
+  const t = load();
+  assert.equal("{{TODO}} Call".match(t.BOX_RE)[0], "{{TODO}} ");
+  assert.equal("{{[[DONE]]}} Call".match(t.BOX_RE)[0], "{{[[DONE]]}} ");
+});
+
+test("planYears: Jan 1 in a week that began in December includes last year's page", () => {
+  const t = load({ now: new Date(2027, 0, 1, 9, 0) });
+  assert.equal(t.ymd(t.weekStartOf(t.today())), "2026-12-27");
+  assert.ok(t.planYears().includes(2026));
+  assert.ok(t.planYears().includes(2028));
+  const m = load({ now: new Date(2027, 0, 1, 9, 0), settings: { weekStart: "Monday" } });
+  assert.ok(m.planYears().includes(2026)); // Monday Dec 28
+});
+
+test("entryMinutes: a session running across the cutoff counts only up to it", () => {
+  const t = load();
+  const e = { raw: "((abcdefghi))", minutes: 150, sessions: [{ raw: "`9:00` - `11:00` (**120'**)" }, { raw: "`12:00` - `12:30` (**30'**)" }] };
+  assert.equal(t.entryMinutes(e, 9 * 60 + 30), 30);
+  assert.equal(t.entryMinutes(e, 11 * 60 + 30), 120);
+  assert.equal(t.entryMinutes(e, 13 * 60), 150);
+  assert.equal(t.entryMinutes(e, null), 150);
+});
+
+test("stats goals: a weekdays-only goal on a Saturday is left out, not 6000%", () => {
+  const t = load({ now: new Date(2026, 11, 12, 18, 0) }); // a Saturday
+  const sat = t.today();
+  const r = { from: sat, to: sat, live: true, cutoff: { date: sat, min: 18 * 60 } };
+  const n = { uid: "n1", label: "Writing", goal: { mins: 60, per: "day" }, children: [], tasks: [], attrs: {} };
+  const out = t.statsGoals(r, { byNode: { n1: 60 }, blockTracked: {} }, { nodes: { n1: n }, roots: [n] });
+  assert.equal(out.length, 0);
+});
+
+test("safeUrl: only web addresses", () => {
+  const t = load();
+  assert.equal(t.safeUrl("https://calendar.google.com/x"), "https://calendar.google.com/x");
+  assert.equal(t.safeUrl("javascript:alert(1)"), "");
+  assert.equal(t.safeUrl(" JavaScript:alert(1)"), "");
+});
+
+test("parseBlock: times and names", () => {
+  const t = load();
+  const b = t.parseBlock("9:00-11:30 Deep work");
+  assert.deepEqual([b.start, b.end, b.name], [540, 690, "Deep work"]);
+  assert.equal(t.parseBlock("Anytime").start, null);
+});

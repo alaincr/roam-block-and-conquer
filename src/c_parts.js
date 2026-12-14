@@ -202,7 +202,8 @@ function planPool(snap, title) {
   const all = pool(snap, title);
   const covered = coveredByProject(all, org);
   return all.filter((e) => {
-    if (e.taskUid) return !covered(e.taskUid) && !taskFacts(e.taskUid, snap, org).done;
+    // An open task is in the task list; only the others need a look at the block (done, or gone).
+    if (e.taskUid) return !covered(e.taskUid) && (!!snap.taskMap[e.taskUid] || !taskFacts(e.taskUid, snap, org).done);
     if (!hideFinishedOn()) return true;
     const n = nodeByTitle(org, e.project);
     return !(n && n.done);
@@ -277,7 +278,7 @@ function sectionZones(date, snap, compact) {
         (compact ? "" : `<input class="rp-add rp-secadd" data-day="${ymd(date)}" data-sec="${esc(s.label)}" placeholder="${esc(taskHint("+ Add a task", { short: true }))}">`);
       const mins = s.entries.reduce((n, e) => n + (e.minutes || 0), 0);
       const est = estimateLoad(s.entries, snap);
-      const len = s.start != null ? s.end - s.start : null;
+      const len = s.start != null ? Math.max(0, s.end - s.start) : null;
       const estHtml = est
         ? `<span class="rp-estsum ${len != null && est > len ? "rp-estover" : ""}" title="Estimated time of the open tasks in this block${len != null ? ", against the block's length" : ""}">~${fmtMin(est)}${len != null ? ` of ${fmtMin(len)}` : ""}</span>`
         : "";
@@ -309,7 +310,7 @@ function dayLoad(date, snap) {
   if (!plan) return { est: 0, blocks: 0 };
   return {
     est: estimateLoad(plan.sections.flatMap((s) => s.entries), snap),
-    blocks: plan.sections.reduce((n, s) => n + (s.start != null ? s.end - s.start : 0), 0),
+    blocks: plan.sections.reduce((n, s) => n + (s.start != null ? Math.max(0, s.end - s.start) : 0), 0),
   };
 }
 
@@ -571,7 +572,7 @@ function planState(uid, snap) {
   const months = [];
   const curWeek = weekStartOf(t);
   const curMonth = new Date(t.getFullYear(), t.getMonth(), 1);
-  for (const y of new Set([t.getFullYear(), t.getFullYear() + 1]))
+  for (const y of planYears())
     for (const c of yearIndex(y).containers) {
       const start = keyStart(c.key);
       if (start < (c.key.startsWith("m:") ? curMonth : curWeek)) continue;
@@ -592,7 +593,7 @@ function nodePlanState(n, snap) {
   const months = [];
   const curWeek = weekStartOf(t);
   const curMonth = new Date(t.getFullYear(), t.getMonth(), 1);
-  for (const y of new Set([t.getFullYear(), t.getFullYear() + 1]))
+  for (const y of planYears())
     for (const c of yearIndex(y).containers) {
       const start = keyStart(c.key);
       if (start < (c.key.startsWith("m:") ? curMonth : curWeek)) continue;

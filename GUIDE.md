@@ -80,7 +80,7 @@ When a task has notes or subtasks, a small badge shows it. Click it to see the t
 
 ![Context: a task shown where it was written, with the notes around it](https://raw.githubusercontent.com/ymshulman/roam-block-and-conquer/main/docs/screenshots/context.png)
 
-You don't even need the planner open. With the cursor in any block in Roam, the command palette (or right-click) offers *Plan for today*, *Add to this week* and the rest, and **Alt-Shift-T** starts or stops a timer on it.
+You don't even need the planner open. With the cursor in any block in Roam, the command palette (or right-click) offers *Plan for today*, *Add to this week* and the rest (each can be undone in the planner like anything else), and **Alt-Shift-T** starts or stops a timer on it.
 
 ## Look back
 
@@ -139,7 +139,7 @@ Everyone is listed on the **People** page (Settings → Labs → Collaboration �
 - **Tags** you type on a task (`#calls`, `#writing`) show as colored chips after its name. Click one, on a card, in a task's ⋮ details or in Stats, to pick its color and an icon (an emoji). Tags that are a category, project or milestone stay hidden as before. Type **#** while adding or editing a task to pick a tag, category, project or milestone from a list (with Collaboration on, **@** offers people).
 - **Undo:** ↶ Undo or ⌘Z, up to 50 steps, including whole drags and templates.
 - **Due dates:** the **◆ Due dates** button marks them on Weeks, Months, Schedule and Days. The sidebar's **Due** tab lists overdue, today, this week and later.
-- **Project colors, icons and goals:** a project's **⋯** menu in the Master list. A goal is at least (or a limit, at most) so much time a day, week or month. Goals and pace count weekdays unless you choose **Every day** in the menu; a project or milestone inherits from what it's in, and Roadmaps use the same choice. The default is in Settings.
+- **Project colors, icons and goals:** a project's **⋯** menu in the Master list. A goal is at least (or a limit, at most) so much time a day, week or month. Goals and pace count weekdays unless you choose **Every day** in the menu (so a weekdays-only goal doesn't show on a weekend day in Stats); a project or milestone inherits from what it's in, and Roadmaps use the same choice. The default is in Settings.
 - **Timer start times:** "20" or "1h15m" ago, or a time like "9:40", "9:40pm" or "21:40". Without am/pm it's the most recent one that has passed, even before midnight.
 - **Open it:** **⌘⇧P** on a Mac (**Ctrl-Shift-P** on Windows) opens Block & Conquer where you left it, and closes it again. Change it under Hotkeys in Roam's settings (*Block & Conquer: Open*).
 - **Keyboard:** **L** Master list, **M** Months, **W** Weeks, **S** Schedule, **D** Days, **T** Today (point at the tabs to see the keys). In the Master list, arrow keys move, and **N** adds a task, **P** a project, **I** a milestone and **C** a category where you are. Triage's one-by-one keys win while you're triaging.
