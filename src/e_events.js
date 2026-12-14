@@ -1473,8 +1473,10 @@ function acMatch(el) {
   let m;
   if (isNewTaskField(el)) {
     // "due" offers dates as soon as it's typed, with nothing chosen, so Enter still adds the task; any other letter closes it.
-    if ((m = before.match(/(^|\s)due(?: ([^\s]*))?$/i))) return { kind: "due", q: m[2] || "", soft: m[2] == null, start: at(m), head: "<b>due</b> When it's due" };
-    if (planAllowed(el) && (m = before.match(/(^|\s)\+([^\s]*)$/))) return { kind: "plan", q: m[2], start: at(m), head: "<b>+</b> Plan it for a day, week or month" };
+    // A query can start with "this ", "next " or "in 3 ", so "next wed" and "in 3 days" stay in the list as you type.
+    const Q = "((?:(?:this|next|in) (?:\\d+ )?)?[^\\s]*)";
+    if ((m = before.match(new RegExp(`(^|\\s)due(?: ${Q})?$`, "i")))) return { kind: "due", q: m[2] || "", soft: m[2] == null, start: at(m), head: "<b>due</b> When it's due" };
+    if (planAllowed(el) && (m = before.match(new RegExp(`(^|\\s)\\+${Q}$`, "i")))) return { kind: "plan", q: m[2], start: at(m), head: "<b>+</b> Plan it for a day, week or month" };
     if ((m = before.match(/(^|\s)~([^\s]*)$/))) return { kind: "est", q: m[2], start: at(m), head: "<b>~</b> How long it takes" };
     if (organize(snapshot()).tree && (m = before.match(/(^|\s)\/([^\s/]*)$/))) return { kind: "proj", q: m[2], start: at(m), head: "<b>/</b> Put it in a project or milestone" };
   }
@@ -1598,7 +1600,13 @@ function acDraw() {
           : `<button type="button" class="rp-acitem ${i === ac.sel ? "rp-on" : ""}" data-aci="${i}">${x.chip || `<span class="rp-aclab">${ac.kind === "tag" ? ac.trigger : ""}${esc(x.label)}</span>`}${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`
       )
       .join("") +
-    (ac.kind === "proj" ? acFoot(`${acK("Enter")} put it here · ${acK("Esc")} keep as text`) : "");
+    (ac.kind === "proj"
+      ? acFoot(`${acK("Enter")} put it here · ${acK("Esc")} keep as text`)
+      : ac.kind === "est"
+      ? acFoot(`${acK("↑↓")} choose · ${acK("Enter")} or ${acK("Tab")} sets it · any time works (20m, 1h25): finish with ${acK("Space")} too`)
+      : ac.kind === "due" || ac.kind === "plan"
+      ? acFoot(`${acK("↑↓")} choose · ${acK("Enter")} or ${acK("Tab")} sets it · typed out (3d, next wed), ${acK("Space")} does too`)
+      : "");
   acPlace();
 }
 function acInput(e) {
@@ -1772,8 +1780,8 @@ function acKey(e) {
     tkRow(f);
     return;
   }
-  // Enter right after a typed-out token (~20m, due 3d, +next fri) makes it a pill and stays in the box.
-  if (e.key === "Enter" && f.matches?.(AC_FIELDS) && (!ac || ac.el !== f || ac.sel < 0) && typedToken(f, true)) {
+  // Enter or Tab right after a typed-out token (~20m, due 3d, +next fri) makes it a pill and stays in the box.
+  if ((e.key === "Enter" || e.key === "Tab") && f.matches?.(AC_FIELDS) && (!ac || ac.el !== f || ac.sel < 0) && typedToken(f, true)) {
     e.preventDefault();
     e.stopImmediatePropagation();
     acClose();

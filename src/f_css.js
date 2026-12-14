@@ -100,7 +100,8 @@ const CSS = `
 .rp-ac.rp-acwide{max-width:none}
 .rp-achead{font-size:11.5px;color:var(--ink-3);padding:4px 8px 6px;border-bottom:1px solid var(--rule);margin:-4px -4px 4px;white-space:nowrap}
 .rp-achead b{color:var(--ink);font-weight:700;margin-right:2px}
-.rp-acfoot{font-size:11px;color:var(--ink-3);padding:6px 8px 2px;border-top:1px solid var(--rule);margin:4px -4px 0;white-space:nowrap}
+.rp-acfoot{font-size:11px;line-height:20px;color:var(--ink-3);padding:5px 8px 2px;border-top:1px solid var(--rule);margin:4px -4px 0;max-width:300px}
+.rp-acwide .rp-acfoot{max-width:none;white-space:nowrap}
 .rp-acfoot .rp-key{margin:0 1px}
 .rp-acsep{height:1px;background:var(--rule);margin:3px 6px}
 .rp-accols{display:flex;align-items:flex-start}

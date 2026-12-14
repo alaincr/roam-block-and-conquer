@@ -3,6 +3,7 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
+- New-task box: the due and + lists keep matching through a space, so next wed, this fri and in 3 days show their date as you type. A line at the bottom of the due, + and ~ lists says Enter or Tab sets it, and Space does too for one typed out. Tab works like Enter after a typed-out one.
 - New-task box: a task being typed survives the once-a-minute refresh (its text, pills and cursor stay put); before, the box could empty itself mid-sentence.
 - New-task box: any estimate works, not just the suggested ones (~20m, ~1h25, ~1.5h, or ~20 for minutes): it's offered first in the list, and Enter right after a typed-out one (also due 3d, +next fri) makes it a pill and keeps you in the box instead of adding the task.
 - New-task box: a month, a week and a day picked together are all kept, as plans stack elsewhere.
