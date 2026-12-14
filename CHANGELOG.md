@@ -16,6 +16,9 @@ Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0
 - Calendar is out of Labs: a Calendar button on Schedule and Today, which explains how to get the Google extension when it isn't installed (or hides itself); a switch in Settings › Schedule.
 - Better Tasks: Automatic, Always or Never, side by side, saying whether it found Better Tasks.
 - A ? button (and the ? key) shows every shortcut, with a link to the Guide. Empty lists say what to do next.
+
+## v0.7.12 (Dec 14, 2026), current
+- New-task box: a grey hint says what you can type, (/project #tag @person ~time due +plan), shortened to the symbols where space is tight. Each symbol opens a menu, worked with the arrows and Enter or the mouse: / puts the task in a project or milestone (categories, projects and milestones as cascading columns, or a search once you type), ~ an estimate (with your usual one marked), due a deadline, and + a plan in the Master list and Today (today, tomorrow, this or next week, this or next month, or Pick a date: a calendar worked with the keyboard, where W picks the week and M the month, and pointing at a week number highlights it; type +cal to get there). In Today, a + plan replaces planning it for today. Typed-out forms work too: due fri, due 12/23, +tomorrow, +next-week.
 - Categories, projects and milestones: their ⋯ menu stays open while you change things in it (type, color, icon, days, people's roles), saving each change; it closes on Close or a click outside. Changes show at once and the menu updates in place, without redrawing. Due, Planned, a goal, adding someone and renaming open their dialog on top of it, as on a task. People come first, then Due and Planned, as on a task. Days that count shows what it follows now with a dashed outline instead of "(now weekdays)", with a gap before the buttons below.
 - Breadcrumbs: a group's breadcrumb sits a little closer to its first task.
 - Categories, projects and milestones: their ⋯ menu starts with Due, Planned and People rows that work like a task's. Planned opens the same little calendar: click a week or the month to put it there, or a highlighted one to take it off. People shows who owns or watches it (click the role to switch it, × to remove) and Tag someone.
@@ -30,7 +33,7 @@ Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0
 - Tags: picking an icon is an emoji grid (or type any emoji), with No icon to remove it.
 - Settings: Show where each task lives shows its three choices side by side instead of a dropdown.
 
-## v0.7.11 (Dec 9, 2026), current
+## v0.7.11 (Dec 9, 2026)
 - Tags: tags you type on a task show as colored chips after its name instead of sitting in its text. Click a chip (on a card, in the task's details or in Stats) to pick its color and an emoji icon; they're kept on a new Block & Conquer/Tags page.
 - Breadcrumbs: a new setting, Show where each task lives (Settings → Tasks), puts a small line above each planned task in Months, Weeks, Days and Today with where it lives: its project and milestone, or the full path with its category. Off by default.
 - Stats: the bar beside each tag now matches its percentage (each half spans 100 points, so 32% fills about two thirds of the left half).

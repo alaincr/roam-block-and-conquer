@@ -1,5 +1,5 @@
 /*
- * Block & Conquer v0.7.11
+ * Block & Conquer v0.7.12
  * A planning layer for Roam Research.
  *
  *  Tasks        every open {{[[TODO]]}} in the graph, wherever it was written.
@@ -17,7 +17,7 @@
  *               ("9:00-11:00 Deep work"); grandchildren are ((task)) entries.
  *  Timers       child blocks of a day entry, Time Tracker format: `10:05` - `10:40` (**35'**)
  */
-const VERSION = "0.7.11";
+const VERSION = "0.7.12";
 const REPO_URL = "https://github.com/ymshulman/roam-block-and-conquer";
 /* Add-ons (the labs branch) plug in here instead of editing core code:
  * toolbar: [(view) => html]          buttons before Stats
@@ -2679,7 +2679,7 @@ function sectionZones(date, snap, compact) {
           card(e.taskUid, snap, { entry: e, kind: "day", timer: !compact, compact, actions: compact ? "plan" : ["tomorrow", "remove", "open"] })
         )
         .join("") +
-        (compact ? "" : `<input class="rp-add rp-secadd" data-day="${ymd(date)}" data-sec="${esc(s.label)}" placeholder="+ Add a task">`);
+        (compact ? "" : `<input class="rp-add rp-secadd" data-day="${ymd(date)}" data-sec="${esc(s.label)}" placeholder="${esc(taskHint("+ Add a task", { short: true }))}">`);
       const mins = s.entries.reduce((n, e) => n + (e.minutes || 0), 0);
       const est = estimateLoad(s.entries, snap);
       const len = s.start != null ? s.end - s.start : null;
@@ -3071,7 +3071,7 @@ function planPicker(uid, snap, node = null) {
 function addFooter(col, key) {
   if (ui.adding && ui.adding.col === col) {
     const ph = { task: "New task…", project: "New project…", milestone: "New milestone…", category: "New category…" }[ui.adding.kind];
-    return `<div class="rp-mfoot"><input class="rp-madd" data-addkind="${ui.adding.kind}" data-addkey="${esc(key || "")}" placeholder="${ph} (Enter)"></div>`;
+    return `<div class="rp-mfoot"><input class="rp-madd" data-addkind="${ui.adding.kind}" data-addkey="${esc(key || "")}" placeholder="${esc(ui.adding.kind === "task" ? taskHint("New task", { plan: true, short: true }) : `${ph} (Enter)`)}"></div>`;
   }
   const keyOf = { task: "N", project: "P", milestone: "I", category: "C" };
   const b = (kind, icon, label) =>
@@ -3094,7 +3094,7 @@ function viewDay(snap) {
   const top = ADDONS.dayTop.map((f) => f(snap)).join("");
   return `<div class="rp-cols"><div class="rp-left">${sidebar(snap, "day")}</div>
     <div class="rp-right rp-dayright rp-scroll" data-scroll="dayright">
-      ${top || `<input class="rp-add rp-addday" data-day="${ymd(d)}" placeholder="Add a task to ${esc(sameDay(d, t) ? "today" : shortDate(d))}… (Enter)">`}
+      ${top || `<input class="rp-add rp-addday" data-day="${ymd(d)}" placeholder="${esc(taskHint(sameDay(d, t) ? "New task" : `New task for ${shortDate(d)}`, { plan: true }))}">`}
       ${loadLine(dayLoad(d, snap), "rp-daysum")}
       ${ADDONS.dayEvents.map((f) => f(d)).join("")}
       ${sectionZones(d, snap, false)}
@@ -3153,7 +3153,7 @@ function monthPlanBody(first, snap) {
   const placed = planPool(snap, title).filter((e) => inWeeks.has(itemKey(e))).length;
   return `<div class="rp-tasks">${poolItems(title, snap, "plan", { hide: (e) => inWeeks.has(itemKey(e)) })}
     ${placed ? `<div class="rp-mhidden">${placed} more already placed in weeks. See the sidebar's This month tab.</div>` : ""}
-    <input class="rp-add" data-pool="${esc(title)}" placeholder="+ Add a task for ${MONTHS[first.getMonth()]}"></div>`;
+    <input class="rp-add" data-pool="${esc(title)}" placeholder="${esc(taskHint(`+ Add a task for ${MONTHS[first.getMonth()]}`, { short: true }))}"></div>`;
 }
 function monthBar(first, snap) {
   const title = monthTitle(first);
@@ -3231,7 +3231,7 @@ function weekRow(ws, snap) {
       <div class="rp-grid">${cells}</div>
       ${anyDue ? `<div class="rp-wdue">${dueRow}</div>` : ""}
       <div class="rp-tasks">${poolItems(title, snap, "plan")}
-        <input class="rp-add" data-pool="${esc(title)}" placeholder="+ Add a task"></div>
+        <input class="rp-add" data-pool="${esc(title)}" placeholder="${esc(taskHint("+ Add a task", { short: true }))}"></div>
     </div></section>`;
 }
 function weekEst(title, snap) {
@@ -3303,7 +3303,7 @@ function viewMonths(snap) {
       return `<section class="rp-mcard rp-zone ${past ? "rp-past" : ""} ${now ? "rp-mnow" : ""} ${(y * 12 + m) % 2 ? "rp-alt" : ""}" data-kind="pool" data-title="${esc(title)}">
         <div class="rp-mchead"><div><div class="rp-mcname">${MONTHS[m]}</div><div class="rp-gsmall">${now ? "This month" : `${y}${n ? ` · ${n} item${n === 1 ? "" : "s"}` : ""}`}</div></div>${miniMonth(first, due)}</div>${dueLine}
         <div class="rp-mcbody">${poolItems(title, snap, "plan", { taskActions: ["open"] })}
-          <input class="rp-add" data-pool="${esc(title)}" placeholder="+ Add a task for ${MONTHS[m]}"></div>
+          <input class="rp-add" data-pool="${esc(title)}" placeholder="${esc(taskHint(`+ Add a task for ${MONTHS[m]}`, { short: true }))}"></div>
       </section>`;
     })
     .join("");
@@ -5297,8 +5297,9 @@ async function onKeydown(e) {
       return render();
     }
     if (e.key !== "Enter") return;
-    const text = e.target.value.trim();
     const kind = e.target.dataset.addkind;
+    const tk = kind === "task" ? takeTokens(e.target, e.target.value) : { text: e.target.value.trim() };
+    const text = tk.text;
     const key = e.target.dataset.addkey || null;
     ui.adding = null;
     if (!text) return render();
@@ -5307,16 +5308,19 @@ async function onKeydown(e) {
       const node = key && key.startsWith("n:") ? org.tree.nodes[key.slice(2)] : null;
       if (kind === "category") return createBlock(await ensurePage(projectsTitle()), `[[${text}]]`);
       if ((kind === "project" || kind === "milestone") && node) return createBlock(node.uid, `{{[[TODO]]}} [[${text}]] #${kind}`);
-      if (node) return createBlock(await ensurePage(node.title), `{{[[TODO]]}} ${text}`);
-      const t = today();
       const uid = gen();
-      await createBlock(await addedTasksParent(t), `{{[[TODO]]}} ${text}`, "last", uid);
-      if (key === "s:someday") await setSomeday(uid, true);
+      // A / pick puts it in that project or milestone, wherever the column was.
+      const into = (tk.node && org.tree?.nodes[tk.node]) || node;
+      if (into) await createBlock(await ensurePage(into.title), `{{[[TODO]]}} ${text}`, "last", uid);
+      else await createBlock(await addedTasksParent(today()), `{{[[TODO]]}} ${text}`, "last", uid);
+      if (key === "s:someday" && !tk.node) await setSomeday(uid, true);
+      await applyTokens(uid, { ...tk, node: null });
     });
   }
   if (e.target.classList.contains("rp-add") && e.key === "Enter") {
     const input = e.target;
-    const text = input.value.trim();
+    const tk = takeTokens(input, input.value);
+    const text = tk.text;
     if (!text) return;
     input.value = "";
     return act(async () => {
@@ -5324,6 +5328,8 @@ async function onKeydown(e) {
       const t = today();
       const uid = gen();
       await createBlock(await addedTasksParent(t), `{{[[TODO]]}} ${text}`, "last", uid);
+      // A + plan picked in Today's box replaces planning it for the day shown.
+      if (await applyTokens(uid, tk)) return;
       if (input.dataset.pool) return place({ taskUid: uid }, { kind: "pool", title: input.dataset.pool });
       const d = parseYmd(input.dataset.day);
       if (input.dataset.sec) {
@@ -5635,79 +5641,405 @@ function openPanel(view) {
     }
   }, 60000);
 }
-/* Autocomplete in task text: # offers the tags on the Tags page, and a lab can add its own
- * trigger (Collaboration: @ for people). Arrows move, Enter or Tab picks, Escape closes. */
+/* Autocomplete in task text. Everywhere: # offers the tags on the Tags page, and a lab can add its own trigger
+ * (Collaboration: @ for people). In a new task's box also: / puts it in a project or milestone (a cascade, or a search
+ * once you type), ~ an estimate, "due " a deadline, and + a plan (Master list and Today). Picking from a menu writes a
+ * short token into the text and remembers what it meant; on Enter the tokens come out and are applied.
+ * Arrows move, Enter or Tab picks, Escape closes. */
 const AC_FIELDS = ".rp-add, .rp-madd, .rp-edit";
 let ac = null;
-function acSources() {
+const isNewTaskField = (el) => el.matches(".rp-add") || (el.matches(".rp-madd") && el.dataset.addkind === "task");
+// + plans only where the box doesn't already say when: the Master list and the Today view.
+const planAllowed = (el) => el.matches(".rp-madd") || (el.matches(".rp-addday") && ui.view === "day");
+const mentionOn = () => ADDONS.mentions.some((f) => f());
+/* The grey hint in a new task's box: full words where there's room, symbols where there isn't. */
+function taskHint(lead, { plan = false, people = true, short = false } = {}) {
+  const at = people && mentionOn();
+  const parts = short
+    ? ["/", "#", at && "@", "~", "due", plan && "+"]
+    : ["/project", "#tag", at && "@person", "~time", "due", plan && "+plan"];
+  return `${lead} (${parts.filter(Boolean).join(" ")})`;
+}
+function acTagSources() {
   const tags = knownTags().map((n) => ({ label: n, chip: tagChip(n, true), insert: /^[\w\-/]+$/.test(n) ? `#${n}` : `#[[${n}]]` }));
   return [{ trigger: "#", items: () => tags }, ...ADDONS.mentions.map((f) => f()).filter(Boolean)];
+}
+function usualEstimate() {
+  const n = {};
+  for (const t of snapshot().tasks) {
+    const m = parseEstimate(t.raw);
+    if (m) n[m] = (n[m] || 0) + 1;
+  }
+  const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= 3 ? +best[0] : null;
+}
+const monthStart = (d, k = 0) => new Date(d.getFullYear(), d.getMonth() + k, 1);
+const acMd = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+function dueItems() {
+  const t = today();
+  const out = [
+    { label: "Today", note: shortDate(t), date: t },
+    { label: "Tomorrow", note: shortDate(addDays(t, 1)), date: addDays(t, 1) },
+  ];
+  for (let i = 2; i < 7; i++) {
+    const d = addDays(t, i);
+    if (d.getDay() === weekStartOf(t).getDay()) break;
+    out.push({ label: WEEKDAYS[d.getDay()], note: acMd(d), date: d });
+  }
+  const nextWeek = addDays(weekStartOf(t), 7);
+  out.push({ label: `Next ${WEEKDAYS[nextWeek.getDay()]}`, note: acMd(nextWeek), date: nextWeek });
+  const eom = new Date(t.getFullYear(), t.getMonth() + 1, 0);
+  if (!sameDay(eom, t)) out.push({ label: "End of month", note: acMd(eom), date: eom });
+  out.push({ sep: true }, { label: "Pick a date…", keys: "pick date calendar", cal: true });
+  return out.map((x) => (x.date ? { ...x, text: `due ${acMd(x.date)}`, pick: { kind: "due", value: x.date } } : x));
+}
+function planItems() {
+  const t = today();
+  const ws = weekStartOf(t);
+  const P = (label, note, level, date, text) => ({ label, note, text: `+${text || label}`, pick: { kind: "plan", value: { level, date } } });
+  const wk = (d) => `${acMd(d)}–${addDays(d, 6).getDate()}`;
+  return [
+    P("Today", shortDate(t), "day", t),
+    P("Tomorrow", shortDate(addDays(t, 1)), "day", addDays(t, 1)),
+    { sep: true },
+    P("This week", wk(ws), "week", ws),
+    P("Next week", wk(addDays(ws, 7)), "week", addDays(ws, 7)),
+    { sep: true },
+    P("This month", MONTHS[t.getMonth()], "month", monthStart(t)),
+    P("Next month", MONTHS[monthStart(t, 1).getMonth()], "month", monthStart(t, 1)),
+    { sep: true },
+    { label: "Pick a date…", keys: "pick date calendar day week month", cal: true },
+  ];
+}
+function estItems() {
+  const usual = usualEstimate();
+  return [15, 30, 45, 60, 90, 120].map((m) => ({ label: estText(m), note: m === usual ? "your usual" : "", insert: `~${estText(m)}` }));
+}
+const liveNodes = (list) => (list || []).filter((n) => !n.done);
+/* What the text before the cursor asks for, if anything. */
+function acMatch(el) {
+  const before = el.value.slice(0, el.selectionStart);
+  const at = (m) => before.length - m[0].length + m[1].length;
+  let m;
+  if (isNewTaskField(el)) {
+    if ((m = before.match(/(^|\s)due ([^\s]*)$/i))) return { kind: "due", q: m[2], start: at(m), head: "<b>due</b> When it's due" };
+    if (planAllowed(el) && (m = before.match(/(^|\s)\+([^\s]*)$/))) return { kind: "plan", q: m[2], start: at(m), head: "<b>+</b> Plan it for a day, week or month" };
+    if ((m = before.match(/(^|\s)~([^\s]*)$/))) return { kind: "est", q: m[2], start: at(m), head: "<b>~</b> How long it takes" };
+    if (organize(snapshot()).tree && (m = before.match(/(^|\s)\/([^\s/]*)$/))) return { kind: "proj", q: m[2], start: at(m), head: "<b>/</b> Put it in a project or milestone" };
+  }
+  for (const src of acTagSources()) {
+    m = before.match(new RegExp(`(^|\\s)${reEsc(src.trigger)}(?:\\[\\[)?([^\\s\\[\\]#@]*)$`));
+    if (m) return { kind: "tag", q: m[2], start: at(m), src, trigger: src.trigger };
+  }
+  return null;
+}
+const acHit = (x, q) => !q || `${x.label} ${x.keys || ""}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || x.label.toLowerCase().includes(q);
+function acList(mt) {
+  const q = mt.q.toLowerCase();
+  if (mt.kind === "tag") {
+    const all = mt.src.items();
+    const list = [...all.filter((x) => x.label.toLowerCase().startsWith(q)), ...all.filter((x) => !x.label.toLowerCase().startsWith(q) && x.label.toLowerCase().includes(q))].slice(0, 8);
+    // # with tags on your tasks that aren't on the Tags page yet: a way to choose them.
+    if (mt.trigger === "#" && tagsOnTasks(snapshot()).length) list.push({ label: "", choose: true });
+    return list;
+  }
+  if (mt.kind === "proj") {
+    const nodes = Object.values(organize(snapshot()).tree.nodes).filter((n) => !n.done && !(n.parent && n.parent.done));
+    const hit = nodes.filter((n) => n.label.toLowerCase().includes(q));
+    hit.sort((a, b) => !a.label.toLowerCase().startsWith(q) - !b.label.toLowerCase().startsWith(q) || a.depth - b.depth);
+    return hit.slice(0, 8).map((n) => ({ label: n.label, note: n.parent ? n.parent.label : "", node: n }));
+  }
+  const all = mt.kind === "due" ? dueItems() : mt.kind === "plan" ? planItems() : estItems();
+  if (!q) return all;
+  return all.filter((x) => !x.sep && acHit(x, q));
+}
+function acOpenBox(el) {
+  acClose();
+  const box = document.createElement("div");
+  box.className = "rp-ac";
+  box.addEventListener("mousedown", (ev) => {
+    ev.preventDefault(); // keep the focus in the field
+    const c = ev.target.closest("[data-acv]");
+    if (c && !c.disabled) return acCalPick(c.dataset.acv);
+    const nav = ev.target.closest("[data-acnav]");
+    if (nav) return acCalMove(0, +nav.dataset.acnav);
+    const b = ev.target.closest("[data-aci]");
+    if (b) acPick(+b.dataset.aci, b.dataset.acc != null ? +b.dataset.acc : null);
+  });
+  box.addEventListener("mouseover", (ev) => {
+    const b = ev.target.closest("[data-acc]");
+    if (!b || !ac || ac.mode !== "cascade") return;
+    const c = +b.dataset.acc;
+    const i = +b.dataset.aci;
+    if (ac.focus === c && ac.sel[c] === i) return;
+    ac.sel = ac.sel.slice(0, c + 1);
+    ac.sel[c] = i;
+    ac.focus = c;
+    acDraw();
+  });
+  document.body.appendChild(box);
+  ac = { el, box };
+  el.addEventListener("blur", acClose, { once: true });
+}
+function acPlace() {
+  const r = ac.el.getBoundingClientRect();
+  const below = r.bottom + 300 < window.innerHeight;
+  Object.assign(ac.box.style, { left: `${Math.round(Math.min(r.left, window.innerWidth - ac.box.offsetWidth - 8))}px`, top: below ? `${Math.round(r.bottom + 4)}px` : "", bottom: below ? "" : `${Math.round(window.innerHeight - r.top + 4)}px` });
 }
 function acClose() {
   ac?.box.remove();
   ac = null;
 }
+/* The columns of the / cascade: categories, then the children of whatever is selected in each column. */
+function cascadeCols() {
+  const cols = [liveNodes(organize(snapshot()).tree.roots)];
+  for (let c = 0; c < ac.sel.length; c++) {
+    const n = cols[c][ac.sel[c]];
+    const kids = n ? liveNodes(n.children) : [];
+    if (!kids.length) break;
+    cols.push(kids);
+  }
+  return cols;
+}
+const acFoot = (keys) => `<div class="rp-acfoot">${keys}</div>`;
+const acK = (k) => `<kbd class="rp-key">${k}</kbd>`;
 function acDraw() {
-  const { box, list, sel } = ac;
-  box.innerHTML = list
-    .map((x, i) => x.choose ? `<button type="button" class="rp-acitem rp-acchoose ${i === sel ? "rp-on" : ""}" data-aci="${i}">Choose from the tags on your tasks…</button>` : `<button type="button" class="rp-acitem ${i === sel ? "rp-on" : ""}" data-aci="${i}">${x.chip || `<span class="rp-aclab">${ac.trigger}${esc(x.label)}</span>`}${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`)
-    .join("");
+  const { box } = ac;
+  const head = ac.head ? `<div class="rp-achead">${ac.head}</div>` : "";
+  box.classList.toggle("rp-acwide", ac.mode === "cascade");
+  if (ac.mode === "cal") {
+    box.innerHTML = head + acCalHtml() + acFoot(ac.kind === "plan" ? `${acK("←↑↓→")} move · ${acK("Enter")} day · ${acK("W")} week · ${acK("M")} month` : `${acK("←↑↓→")} move · ${acK("Enter")} pick · ${acK("Esc")} back`);
+    return acPlace();
+  }
+  if (ac.mode === "cascade") {
+    const cols = (ac.cols = cascadeCols());
+    box.innerHTML =
+      head +
+      `<div class="rp-accols">${cols
+        .map(
+          (list, c) =>
+            `<div class="rp-accol">${list
+              .map((n, i) => {
+                const on = ac.sel[c] === i;
+                const cls = on ? (ac.focus === c ? "rp-on" : "rp-path") : "";
+                return `<button type="button" class="rp-acitem ${cls}" data-aci="${i}" data-acc="${c}"><span class="rp-aclab">${esc(n.label)}</span>${liveNodes(n.children).length ? "<small>›</small>" : ""}</button>`;
+              })
+              .join("")}</div>`
+        )
+        .join("")}</div>` +
+      acFoot(`${acK("↑")}${acK("↓")} choose · ${acK("→")} open · ${acK("←")} back · ${acK("Enter")} put it here · type to search`);
+    return acPlace();
+  }
+  box.innerHTML =
+    head +
+    ac.list
+      .map((x, i) =>
+        x.sep
+          ? `<div class="rp-acsep"></div>`
+          : x.choose
+          ? `<button type="button" class="rp-acitem rp-acchoose ${i === ac.sel ? "rp-on" : ""}" data-aci="${i}">Choose from the tags on your tasks…</button>`
+          : `<button type="button" class="rp-acitem ${i === ac.sel ? "rp-on" : ""}" data-aci="${i}">${x.chip || `<span class="rp-aclab">${ac.kind === "tag" ? ac.trigger : ""}${esc(x.label)}</span>`}${x.note ? `<small>${esc(x.note)}</small>` : ""}</button>`
+      )
+      .join("") +
+    (ac.kind === "proj" ? acFoot(`${acK("Enter")} put it here · ${acK("Esc")} keep as text`) : "");
+  acPlace();
 }
 function acInput(e) {
   const el = e.target;
   if (!el.matches || !el.matches(AC_FIELDS)) return;
-  const before = el.value.slice(0, el.selectionStart);
-  const src = acSources().find((x) => new RegExp(`(^|\\s)${reEsc(x.trigger)}(?:\\[\\[)?([^\\s\\[\\]#@]*)$`).test(before));
-  if (!src) return acClose();
-  const m = before.match(new RegExp(`(^|\\s)${reEsc(src.trigger)}(?:\\[\\[)?([^\\s\\[\\]#@]*)$`));
-  const q = m[2].toLowerCase();
-  const all = src.items();
-  const list = [...all.filter((x) => x.label.toLowerCase().startsWith(q)), ...all.filter((x) => !x.label.toLowerCase().startsWith(q) && x.label.toLowerCase().includes(q))].slice(0, 8);
-  // # with tags on your tasks that aren't on the Tags page yet: a way to choose them.
-  if (src.trigger === "#" && tagsOnTasks(snapshot()).length) list.push({ label: "", note: "", choose: true });
-  if (!list.length) return acClose();
-  if (!ac || ac.el !== el) {
-    acClose();
-    const box = document.createElement("div");
-    box.className = "rp-ac";
-    box.addEventListener("mousedown", (ev) => {
-      ev.preventDefault(); // keep the focus in the field
-      const b = ev.target.closest("[data-aci]");
-      if (b) acPick(+b.dataset.aci);
-    });
-    document.body.appendChild(box);
-    ac = { el, box };
-    el.addEventListener("blur", acClose, { once: true });
-  }
-  Object.assign(ac, { list, sel: 0, start: before.length - m[0].length + m[1].length, trigger: src.trigger });
-  const r = el.getBoundingClientRect();
-  const below = r.bottom + 220 < window.innerHeight;
-  Object.assign(ac.box.style, { left: `${Math.round(r.left)}px`, top: below ? `${Math.round(r.bottom + 4)}px` : "", bottom: below ? "" : `${Math.round(window.innerHeight - r.top + 4)}px` });
+  const mt = acMatch(el);
+  if (!mt) return acClose();
+  const cascade = mt.kind === "proj" && !mt.q;
+  const list = cascade ? null : acList(mt);
+  if (!cascade && !list.filter((x) => !x.sep).length) return acClose();
+  if (!ac || ac.el !== el) acOpenBox(el);
+  Object.assign(ac, { kind: mt.kind, src: mt.src, trigger: mt.trigger, start: mt.start, head: mt.head || "", list, mode: cascade ? "cascade" : "list" });
+  if (cascade) Object.assign(ac, { sel: [0], focus: 0 });
+  else ac.sel = list.findIndex((x) => !x.sep);
   acDraw();
 }
-function acPick(i) {
-  const x = ac && ac.list[i];
-  if (!x) return;
-  if (x.choose) return (acClose(), chooseTags());
+/* Put a token in place of what was typed after the trigger; remember what it meant. */
+function acWrite(text, pick) {
   const el = ac.el;
   const end = el.selectionStart;
-  const text = `${x.insert} `;
-  el.value = el.value.slice(0, ac.start) + text + el.value.slice(end);
-  const at = ac.start + text.length;
+  el.value = el.value.slice(0, ac.start) + `${text} ` + el.value.slice(end);
+  const at = ac.start + text.length + 1;
   el.setSelectionRange(at, at);
+  if (pick) (el._rpPicks = el._rpPicks || []).push({ text, ...pick });
   acClose();
+  el.focus();
   el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function acPick(i, col = null) {
+  if (!ac) return;
+  if (ac.mode === "cascade") {
+    const c = col == null ? ac.focus : col;
+    const n = ac.cols[c] && ac.cols[c][col == null ? ac.sel[c] : i];
+    if (n) acWrite(`/${n.label}`, { kind: "node", value: n.uid });
+    return;
+  }
+  const x = ac.list[i];
+  if (!x || x.sep) return;
+  if (x.choose) return (acClose(), chooseTags());
+  if (x.cal) return acCalOpen();
+  if (x.node) return acWrite(`/${x.label}`, { kind: "node", value: x.node.uid });
+  if (x.pick) return acWrite(x.text, x.pick);
+  acWrite(x.insert);
+}
+/* Pick a date…: a small calendar in the same box, worked with the keyboard or the mouse. */
+function acCalOpen() {
+  const t = today();
+  Object.assign(ac, { mode: "cal", cur: t, first: monthStart(t) });
+  acDraw();
+}
+function acCalMove(days, months = 0) {
+  const t = today();
+  let cur = months ? new Date(ac.cur.getFullYear(), ac.cur.getMonth() + months, Math.min(ac.cur.getDate(), 28)) : addDays(ac.cur, days);
+  if (cur < t) cur = t;
+  ac.cur = cur;
+  ac.first = monthStart(cur);
+  acDraw();
+}
+function acCalHtml() {
+  const t = today();
+  const { first, cur } = ac;
+  const plan = ac.kind === "plan";
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+  let rows = "";
+  for (let ws = weekStartOf(first); ws <= last; ws = addDays(ws, 7)) {
+    let cells = "";
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(ws, i);
+      const cls = [d.getMonth() !== first.getMonth() ? "rp-o" : "", sameDay(d, t) ? "rp-t" : "", sameDay(d, cur) ? "rp-accur" : "", d < t ? "rp-past" : ""].join(" ");
+      cells += `<button type="button" class="${cls}" data-acv="day:${ymd(d)}" ${d < t ? "disabled" : ""}>${d.getDate()}</button>`;
+    }
+    const wk = plan ? `<button type="button" class="rp-pcwk" data-acv="week:${ymd(ws)}" ${addDays(ws, 6) < t ? "disabled" : ""} title="Plan for week ${weekNum(ws)}">${weekNum(ws)}</button>` : "";
+    rows += `<div class="rp-pcrow ${plan ? "" : "rp-pcnowk"}">${wk}${cells}</div>`;
+  }
+  const dow = [...Array(7)].map((_, i) => `<i>${WEEKDAYS[addDays(weekStartOf(first), i).getDay()][0]}</i>`).join("");
+  const month = `${MONTHS[first.getMonth()]} ${first.getFullYear()}`;
+  return `<div class="rp-pcal rp-accal"><div class="rp-pchead"><button type="button" class="rp-pcnav" data-acnav="-1" title="Previous month">‹</button>
+      ${plan ? `<button type="button" class="rp-pcmonth" data-acv="month:${ymd(first)}" title="Plan for ${MONTHS[first.getMonth()]}">${month}</button>` : `<span class="rp-pcmonth">${month}</span>`}
+      <button type="button" class="rp-pcnav" data-acnav="1" title="Next month">›</button></div>
+    <div class="rp-pcrow ${plan ? "" : "rp-pcnowk"} rp-pcdow">${plan ? "<i>Wk</i>" : ""}${dow}</div>${rows}</div>`;
+}
+function acCalPick(v) {
+  const [level, ds] = v.split(":");
+  const date = parseYmd(ds);
+  if (ac.kind === "due") return acWrite(`due ${acMd(date)}`, { kind: "due", value: date });
+  const text = level === "day" ? acMd(date) : level === "week" ? `Week of ${acMd(date)}` : `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  acWrite(`+${text}`, { kind: "plan", value: { level, date } });
 }
 function acKey(e) {
   if (!ac || e.target !== ac.el) return;
   const k = e.key;
-  if (k === "ArrowDown" || k === "ArrowUp") ac.sel = (ac.sel + (k === "ArrowDown" ? 1 : ac.list.length - 1)) % ac.list.length;
+  if (ac.mode === "cal") {
+    const lk = k.toLowerCase();
+    if (k === "ArrowLeft") acCalMove(-1);
+    else if (k === "ArrowRight") acCalMove(1);
+    else if (k === "ArrowUp") acCalMove(-7);
+    else if (k === "ArrowDown") acCalMove(7);
+    else if (k === "Enter" || k === "Tab") acCalPick(`day:${ymd(ac.cur)}`);
+    else if (ac.kind === "plan" && lk === "w") acCalPick(`week:${ymd(weekStartOf(ac.cur))}`);
+    else if (ac.kind === "plan" && lk === "m") acCalPick(`month:${ymd(monthStart(ac.cur))}`);
+    else if (k === "Escape") ((ac.mode = "list"), acDraw());
+    else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
+  if (ac.mode === "cascade") {
+    const c = ac.focus;
+    const n = ac.cols[c].length;
+    if (k === "ArrowDown" || k === "ArrowUp") {
+      ac.sel = ac.sel.slice(0, c + 1);
+      ac.sel[c] = (ac.sel[c] + (k === "ArrowDown" ? 1 : n - 1)) % n;
+    } else if (k === "ArrowRight") {
+      if (ac.cols[c + 1]) ((ac.focus = c + 1), (ac.sel[c + 1] = ac.sel[c + 1] || 0));
+    } else if (k === "ArrowLeft") {
+      if (c > 0) ((ac.sel = ac.sel.slice(0, c)), (ac.focus = c - 1));
+    } else if (k === "Enter" || k === "Tab") return (e.preventDefault(), e.stopImmediatePropagation(), acPick(null));
+    else if (k === "Escape") acClose();
+    else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (ac) acDraw();
+    return;
+  }
+  const step = (d) => {
+    let i = ac.sel;
+    do i = (i + d + ac.list.length) % ac.list.length;
+    while (ac.list[i].sep);
+    ac.sel = i;
+  };
+  if (k === "ArrowDown" || k === "ArrowUp") step(k === "ArrowDown" ? 1 : -1);
   else if (k === "Enter" || k === "Tab") acPick(ac.sel);
   else if (k === "Escape") acClose();
   else return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  if (ac) acDraw();
+  if (ac && ac.mode === "list" && !(k === "Enter" || k === "Tab")) acDraw();
+}
+/* On Enter in a new task's box: take the tokens out of the text and say what they set. Typed-out ones work too
+ * (~45m stays in the text as the estimate; "due fri", "due 12/23", "+tomorrow", "+next-week"). */
+function parseWhen(w) {
+  const t = today();
+  const s = w.toLowerCase();
+  if (s === "today") return t;
+  if (s === "tomorrow") return addDays(t, 1);
+  const wd = WEEKDAYS.findIndex((x) => x.toLowerCase().startsWith(s) && s.length >= 3);
+  if (wd >= 0) return addDays(t, ((wd - t.getDay() + 7) % 7) || 7);
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+  if (m) {
+    let y = m[3] ? +m[3] : t.getFullYear();
+    if (y < 100) y += 2000;
+    let d = new Date(y, +m[1] - 1, +m[2]);
+    if (!m[3] && d < t) d = new Date(y + 1, +m[1] - 1, +m[2]);
+    return isNaN(d) ? null : d;
+  }
+  return null;
+}
+function takeTokens(el, text) {
+  const out = {};
+  for (const p of el._rpPicks || []) {
+    const i = text.indexOf(p.text);
+    if (i < 0) continue;
+    text = text.slice(0, i) + text.slice(i + p.text.length);
+    out[p.kind] = p.value;
+  }
+  el._rpPicks = [];
+  const WORD = "today|tomorrow|mon\\w*|tue\\w*|wed\\w*|thu\\w*|fri\\w*|sat\\w*|sun\\w*|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?";
+  text = text.replace(new RegExp(`(^|\\s)due (${WORD})(?=\\s|$)`, "i"), (m0, sp, w) => {
+    const d = parseWhen(w);
+    if (!d || out.due) return m0;
+    out.due = d;
+    return sp;
+  });
+  if (planAllowed(el))
+    text = text.replace(new RegExp(`(^|\\s)\\+(${WORD}|this-?week|next-?week|this-?month|next-?month|week|month)(?=\\s|$)`, "i"), (m0, sp, w) => {
+      if (out.plan) return m0;
+      const t = today();
+      const s = w.toLowerCase().replace("-", "");
+      const lv = { week: ["week", weekStartOf(t)], thisweek: ["week", weekStartOf(t)], nextweek: ["week", addDays(weekStartOf(t), 7)], month: ["month", monthStart(t)], thismonth: ["month", monthStart(t)], nextmonth: ["month", monthStart(t, 1)] }[s];
+      const d = lv ? null : parseWhen(w);
+      if (!lv && !d) return m0;
+      out.plan = lv ? { level: lv[0], date: lv[1] } : { level: "day", date: d };
+      return sp;
+    });
+  return { text: text.replace(/\s{2,}/g, " ").trim(), ...out };
+}
+/* Apply what the tokens set to a task just written. Returns whether it planned the task. */
+async function applyTokens(uid, tk) {
+  if (tk.node) {
+    const n = organize(snapshot()).tree?.nodes[tk.node];
+    if (n) await setProject(uid, n);
+  }
+  if (tk.due) await setDue(uid, tk.due);
+  if (!tk.plan) return false;
+  const { level, date } = tk.plan;
+  if (level === "day") await planForDay(uid, date);
+  else await place({ taskUid: uid }, { kind: "pool", title: level === "week" ? weekTitle(date) : monthTitle(date) });
+  return true;
 }
 function closePanel() {
   clearInterval(tickTimer);
@@ -6264,6 +6596,20 @@ const CSS = `
 .rp-tagcands{max-height:260px;overflow:auto;margin:10px 0 14px}
 .rp-acitem .rp-tagchip{margin-left:0;cursor:pointer}
 .rp-acitem small{margin-left:auto;color:var(--ink-3);font-size:11px}
+.rp-ac.rp-acwide{max-width:none}
+.rp-achead{font-size:11.5px;color:var(--ink-3);padding:4px 8px 6px;border-bottom:1px solid var(--rule);margin:-4px -4px 4px;white-space:nowrap}
+.rp-achead b{color:var(--ink);font-weight:700;margin-right:2px}
+.rp-acfoot{font-size:11px;color:var(--ink-3);padding:6px 8px 2px;border-top:1px solid var(--rule);margin:4px -4px 0;white-space:nowrap}
+.rp-acfoot .rp-key{margin:0 1px}
+.rp-acsep{height:1px;background:var(--rule);margin:3px 6px}
+.rp-accols{display:flex;align-items:flex-start}
+.rp-accol{display:flex;flex-direction:column;width:180px;padding-right:4px}
+.rp-accol + .rp-accol{border-left:1px solid var(--rule);padding-left:4px}
+.rp-acitem .rp-aclab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-acitem.rp-path{background:var(--chip-hover)}
+.rp-ac .rp-accal{padding:2px 4px;border:none;background:none;box-shadow:none;margin:0 auto}
+.rp-accal .rp-pcrow button.rp-accur{background:var(--ink);color:var(--paper)}
+.rp-pcrow.rp-pcnowk{grid-template-columns:repeat(7,26px)}
 .rp-tagchip{display:inline-flex;align-items:center;gap:3px;font:inherit;font-size:11.5px;font-weight:500;line-height:18px;padding:0 7px;margin-left:5px;border:none;border-radius:999px;background:var(--tbg);color:var(--tink);vertical-align:1px;cursor:pointer;white-space:nowrap}
 .rp-tagchip:hover{box-shadow:inset 0 0 0 1px var(--tbd)}
 .rp-tagico{font-size:11px;line-height:1}
