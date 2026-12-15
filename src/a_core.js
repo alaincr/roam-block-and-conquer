@@ -138,8 +138,8 @@ const DONE_RE = /^\{\{\[\[DONE\]\]\}\}\s*|^\{\{DONE\}\}\s*/;
 // The checkbox at the start of a line, either way Roam writes it ({{[[TODO]]}} or {{TODO}}), open or done.
 const BOX_RE = /^\s*\{\{(?:\[\[)?(?:TODO|DONE)(?:\]\])?\}\}\s*/;
 // Inline due dates: "due [[December 20th, 2026]]" (also "due: [[…]]" and the older "📅 [[…]]").
-const DUE_RE = /(?:📅|\bdue:?)\s*\[\[([^\]]+)\]\]/i;
-const DUE_STRIP_RE = /\s*(?:📅|\bdue:?)\s*\[\[[^\]]+\]\]/gi;
+const DUE_RE = /(?:📅|\bdue:?)\s*\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/i;
+const DUE_STRIP_RE = /\s*(?:📅|\bdue:?)\s*\[\[(?:[^\[\]]|\[[^\[\]]*\])+\]\]/gi;
 const SOMEDAY_RE = /\s*#someday\b/gi;
 // Time estimates on a task line: ~15m, ~1h, ~1h30m, ~1.5h.
 const EST_RE = /(^|\s)~(?!~)\s?(?:(\d+(?:[.,]\d+)?)\s?h)?\s?(?:(\d+)\s?m(?:in)?)?(?=$|[\s.,;)])/gi;
@@ -451,7 +451,7 @@ function setHierTitles(titles) {
 function plain(s, tags = null, depth = 0) {
   if (!s) return "";
   // Hide inline due marks only when the link really is a date ("due [[Steve]]" stays as written).
-  let t = s.replace(TODO_RE, "").replace(DONE_RE, "").replace(DUE_STRIP_RE, (m) => (titleToDate(m.match(/\[\[([^\]]+)\]\]/)[1]) ? "" : m)).replace(SOMEDAY_RE, "");
+  let t = s.replace(TODO_RE, "").replace(DONE_RE, "").replace(DUE_STRIP_RE, (m) => (titleToDate(m.match(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/)[1]) ? "" : m)).replace(SOMEDAY_RE, "");
   t = stripEstimate(t);
   for (const re of hierRes) t = t.replace(re, "");
   t = t.replace(/\[([^\]]*)\]\(\(\(([^()\s]+)\)\)\)/g, "$1");
@@ -465,13 +465,13 @@ function plain(s, tags = null, depth = 0) {
     if (typeof r === "string" && r.trim()) t = r;
   }
   // Tags come out of the text when the caller shows them as chips (pass an array to collect them).
-  if (tags) t = t.replace(/(^|\s)#(?:\[\[([^\]]+)\]\]|([\w\-/]+))(?![\w\-/])/g, (m, sp, a, b) => {
+  if (tags) t = t.replace(/(^|\s)#(?:\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|([\w\-/]+))(?![\w\-/])/g, (m, sp, a, b) => {
     const n = (a || b).trim();
     if (!showTag(n)) return m;
     if (!tags.some((x) => x.toLowerCase() === n.toLowerCase())) tags.push(n);
     return sp;
   }).replace(/\s{2,}/g, " ");
-  t = t.replace(/#\[\[([^\]]+)\]\]/g, "#$1").replace(/\[\[([^\]]+)\]\]/g, "$1");
+  t = t.replace(/#\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g, "#$1").replace(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g, "$1");
   t = t.replace(/\*\*|__|\^\^|~~/g, "").replace(/\{\{[^}]*\}\}/g, "").trim();
   return t.length > 160 ? t.slice(0, 157) + "…" : t;
 }
@@ -609,7 +609,7 @@ function attrMap(which) {
   return out;
 }
 const linkOf = (v) => {
-  const m = String(v || "").match(/\[\[([^\]]+)\]\]/);
+  const m = String(v || "").match(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/);
   return m ? m[1] : String(v || "").replace(/^#/, "").trim();
 };
 
@@ -778,7 +778,7 @@ function getPool(key) {
       const m = raw.match(REF_RE);
       if (m) return { uid, raw, order, taskUid: m[1] };
       // A project, optionally with hours set aside for it: [[Project]] ~5h
-      const p = raw.match(/^\s*#?\[\[([^\]]+)\]\]\s*(~\s?[\d.,hm ]+)?\s*$/);
+      const p = raw.match(/^\s*#?\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]\s*(~\s?[\d.,hm ]+)?\s*$/);
       return p ? { uid, raw, order, project: p[1], hours: p[2] ? parseEstimate(p[2]) : null } : null;
     })
     .filter(Boolean);

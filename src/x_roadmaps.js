@@ -31,7 +31,7 @@ async function rmSetAttr(uid, name, value) {
     if (getString(cur.uid) !== str) await updateBlock(cur.uid, str);
   } else await createBlock(uid, str, 0);
 }
-const rmLinks = (s) => [...String(s || "").matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => m[1]);
+const rmLinks = (s) => [...String(s || "").matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g)].map((m) => m[1]);
 const maxDate = (a, b) => (a > b ? a : b);
 const minDate = (a, b) => (a < b ? a : b);
 const daysBetween = (a, b) => Math.round((b - a) / DAY_MS);
@@ -63,7 +63,7 @@ function rmDone(snap) {
     );
     for (const [s, pt] of rows) {
       if (pt === projectsTitle() || !DONE_RE.test(s)) continue; // done tasks, not blocks that just mention [[DONE]]
-      const links = [...s.matchAll(/\[\[([^\]]+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
+      const links = [...s.matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
       // The deepest stage it names (a task tagged with a project and its milestone counts for the milestone), else its page.
       const named = links.map((t) => nodeByTitle(org, t)).filter(Boolean);
       const n = named.length ? named.reduce((a, c) => (c.depth > a.depth ? c : a)) : nodeByTitle(org, pt);

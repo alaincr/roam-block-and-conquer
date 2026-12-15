@@ -32,7 +32,7 @@ function renum(p){p.children.forEach((c,i)=>c.order=i);}
 function add(parent,string,opts={}){ const uid=opts.uid||gen(); const pg=parent.title!==undefined?parent:parent.page;
   const b={uid,string,children:[],page:pg,parent,order:0,created:opts.created||Date.now()-86400000*5};
   if(opts.order==null||opts.order==="last") parent.children.push(b); else parent.children.splice(opts.order,0,b); renum(parent); blocks[uid]=b; byUid[uid]=b; return b; }
-function refsOf(s){const r=[];for(const m of s.matchAll(/\[\[([^\]]+)\]\]/g))r.push(m[1]);for(const m of s.matchAll(/(?:^|\s)#([\w\-/]+)/g))r.push(m[1]);const a=s.match(/^([^:\n\[]+)::/);if(a)r.push(a[1].trim());return r;}
+function refsOf(s){const r=[];for(const m of s.matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g))r.push(m[1]);for(const m of s.matchAll(/(?:^|\s)#([\w\-/]+)/g))r.push(m[1]);const a=s.match(/^([^:\n\[]+)::/);if(a)r.push(a[1].trim());return r;}
 const D=(m,d,y=2026)=>dTitle(new Date(y,m-1,d));
 const TODO="{{[[TODO]]}} ", DONE="{{[[DONE]]}} ";
 const due=(b,m,d)=>add(b,"BT_attrDue:: [["+D(m,d)+"]]");
@@ -95,6 +95,7 @@ const bp=add(wr,"{{[[TODO]]}} [[Book proposal]] due [["+D(3,26,2027)+"]] #roadma
 const wk=add(pp,"[[Work]] 💼"); add(wk,"Color:: blue"); add(wk,"Icon:: briefcase"); const wsite=add(wk,"[[Website redesign]]"); add(wsite,"[[Launch beta]] due [["+D(12,16)+"]]"); const q4=add(wk,"[[Q4 report]]"); add(q4,"[[Board deck]] due [["+D(12,4)+"]]"); add(wk,"[[Client onboarding]]");
 const wr=add(pp,"[[Writing]] ✍️"); add(wr,"Color:: violet"); add(wr,"Icon:: pen"); const nlp=add(wr,"[[Newsletter]]"); add(nlp,"Goal:: 3h / week"); const bp=add(wr,"[[Book proposal]]"); add(bp,"[[Chapter outline]] due [["+D(12,18)+"]]");
 }
+if(new URLSearchParams(location.search).get("brackets")){const wkB=pp.children.find(c=>c.string.startsWith("[[Work]]")); add(wkB,"{{[[TODO]]}} [[[p] Website]] #project"); add(page(D(12,1)),TODO+"Fix footer #[[[p] Website]]");} // issue #1: page titles with brackets
 if(LABS) {const ro=page(NS+"/People"); ["Alex Kim","Dana Lee","Sam Ortiz","Priya Nair"].forEach(n=>add(ro,"[["+n+"]]"));
  T("Website redesign","Fix the signup form on mobile with [[Dana Lee]] ~1h"); T("Website redesign","QA the beta checklist [[Dana Lee]] ~2h");
  T("Book proposal","Draft the sample chapter opening [[Sam Ortiz]] #[[Sample chapter]] ~3h"); T("Book proposal","Pull sales numbers for five comparable titles [[Priya Nair]] #[[Market and comps]] ~2h");

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const EXPOSE = ["parseWhen", "plain", "stripEstimate", "parseEstimate", "parseBlock", "planYears", "weekStartOf", "entryMinutes", "statsGoals", "safeUrl", "BOX_RE", "today", "addDays", "ymd"];
+const EXPOSE = ["parseWhen", "plain", "nodeTitleOf", "stripEstimate", "parseEstimate", "parseBlock", "planYears", "weekStartOf", "entryMinutes", "statsGoals", "safeUrl", "BOX_RE", "today", "addDays", "ymd"];
 
 function load({ now = new Date(2026, 11, 14, 12, 0), blocks = {}, settings = {} } = {}) {
   const RealDate = Date;
@@ -118,4 +118,13 @@ test("parseBlock: times and names", () => {
   const b = t.parseBlock("9:00-11:30 Deep work");
   assert.deepEqual([b.start, b.end, b.name], [540, 690, "Deep work"]);
   assert.equal(t.parseBlock("Anytime").start, null);
+});
+
+test("links whose page title has brackets ([p] Website): issue #1", () => {
+  const t = load();
+  assert.equal(t.nodeTitleOf("{{[[TODO]]}} [[[p] Website]] #project"), "[p] Website");
+  assert.equal(t.nodeTitleOf("{{[[TODO]]}} [[Writing]] #project"), "Writing");
+  assert.equal(t.nodeTitleOf("#[[Website redesign]]"), "Website redesign");
+  assert.equal(t.plain("Fix footer #[[[p] Website]]"), "Fix footer #[p] Website");
+  assert.equal(t.plain("See [[[meso] Teams]] and [[Writing]]"), "See [meso] Teams and Writing");
 });

@@ -47,7 +47,7 @@ function coRoster() {
   const { re } = coPattern();
   return childrenOf(uid)
     .map((b) => {
-      const m = [...b.string.matchAll(re)][0] || [...b.string.matchAll(/\[\[([^\]]+)\]\]/g)][0];
+      const m = [...b.string.matchAll(re)][0] || [...b.string.matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g)][0];
       if (!m) return null;
       const a = {};
       for (const c of childrenOf(b.uid))
@@ -103,7 +103,7 @@ const coAttrNames = (n, key) => (n && n.attrs && n.attrs[key] ? coNamesIn(n.attr
 /* In an Owner:: or Watching:: line, any [[link]] is a person, whatever the format. */
 function coNamesIn(v) {
   const out = coPeopleIn(v);
-  for (const m of String(v || "").matchAll(/\[\[([^\]]+)\]\]/g)) if (!out.some((x) => coSame(x, m[1]))) out.push(m[1].trim());
+  for (const m of String(v || "").matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g)) if (!out.some((x) => coSame(x, m[1]))) out.push(m[1].trim());
   return out;
 }
 const coOwners = (n) => coAttrNames(n, "owner");
@@ -208,7 +208,7 @@ function coDone(full) {
   );
   for (const [, s, pt] of rows) {
     if (pt === projectsTitle() || !DONE_RE.test(s)) continue; // done tasks, not blocks that just mention [[DONE]]
-    const links = [...s.matchAll(/\[\[([^\]]+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
+    const links = [...s.matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
     // The deepest node it names (else its page), and everything above it, like an open task.
     const named = links.map((t) => nodeByTitle(org, t)).filter(Boolean);
     const pick = (list) => list.reduce((a, c) => (!a || c.depth > a.depth ? c : a), null);

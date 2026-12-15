@@ -1128,7 +1128,7 @@ function setupCandidates(snap) {
   const bump = (n, w) => counts.set(n, (counts.get(n) || 0) + w);
   for (const t of snap.tasks) {
     const seen = new Set();
-    for (const m of t.raw.matchAll(/#\[\[([^\]]+)\]\]|\[\[([^\]]+)\]\]|(?:^|\s)#([\w\-/]+)/g)) {
+    for (const m of t.raw.matchAll(/#\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|(?:^|\s)#([\w\-/]+)/g)) {
       const n = (m[1] || m[2] || m[3]).trim();
       if (!ok(n) || seen.has(n.toLowerCase())) continue;
       seen.add(n.toLowerCase());

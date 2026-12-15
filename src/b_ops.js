@@ -13,7 +13,7 @@ const entryCore = (s) => s.replace(TODO_RE, "").replace(DONE_RE, "").replace(new
 const nodeTitleOf = (s) => {
   let c = entryCore(s);
   for (const t of NODE_QUIET_TAGS) c = c.replace(new RegExp(`\\s*#(?:\\[\\[)?${reEsc(t)}(?:\\]\\])?(?![\\w\\-/])`, "gi"), "");
-  const m = c.match(/#?\[\[([^\]]+)\]\]/) || c.match(/(?:^|\s)#([\w\-/]+)/);
+  const m = c.match(/#?\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/) || c.match(/(?:^|\s)#([\w\-/]+)/);
   return (m ? m[1] : plain(c)).trim();
 };
 
@@ -94,10 +94,10 @@ function getTree() {
   for (const n of Object.values(nodes)) {
     // An estimate on the line (~24h) is the node's; tags add-ons keep there (#roadmap) aren't part of its name.
     n.estimate = parseEstimate(n.raw);
-    n.tags = [...n.raw.matchAll(/(?:^|\s)#(?:\[\[([^\]]+)\]\]|([\w\-/]+))/g)].map((m) => (m[1] || m[2]).toLowerCase());
+    n.tags = [...n.raw.matchAll(/(?:^|\s)#(?:\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|([\w\-/]+))/g)].map((m) => (m[1] || m[2]).toLowerCase());
     let core = stripEstimate(entryCore(n.raw));
     for (const re of quiet) core = core.replace(re, "");
-    n.label = core.replace(/#?\[\[([^\]]+)\]\]/g, "$1").replace(/\*\*|__/g, "").trim();
+    n.label = core.replace(/#?\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g, "$1").replace(/\*\*|__/g, "").trim();
     n.type = n.tag || typeByDepth(n.depth);
   }
   const byTitle = {};
@@ -1406,7 +1406,7 @@ function blockInfo(uid, snap) {
   });
 }
 /* #tags written on a line (not plain [[links]]), minus project names, type tags and #someday. */
-const TAG_RE = /#\[\[([^\]]+)\]\]|(?:^|[\s(])#([\w\-/]+)/g;
+const TAG_RE = /#\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|(?:^|[\s(])#([\w\-/]+)/g;
 const NOT_TAGS = new Set(["someday", "category", "project", "milestone", "todo", "done"]);
 function lineTags(s) {
   const out = [];

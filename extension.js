@@ -138,8 +138,8 @@ const DONE_RE = /^\{\{\[\[DONE\]\]\}\}\s*|^\{\{DONE\}\}\s*/;
 // The checkbox at the start of a line, either way Roam writes it ({{[[TODO]]}} or {{TODO}}), open or done.
 const BOX_RE = /^\s*\{\{(?:\[\[)?(?:TODO|DONE)(?:\]\])?\}\}\s*/;
 // Inline due dates: "due [[December 20th, 2026]]" (also "due: [[…]]" and the older "📅 [[…]]").
-const DUE_RE = /(?:📅|\bdue:?)\s*\[\[([^\]]+)\]\]/i;
-const DUE_STRIP_RE = /\s*(?:📅|\bdue:?)\s*\[\[[^\]]+\]\]/gi;
+const DUE_RE = /(?:📅|\bdue:?)\s*\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/i;
+const DUE_STRIP_RE = /\s*(?:📅|\bdue:?)\s*\[\[(?:[^\[\]]|\[[^\[\]]*\])+\]\]/gi;
 const SOMEDAY_RE = /\s*#someday\b/gi;
 // Time estimates on a task line: ~15m, ~1h, ~1h30m, ~1.5h.
 const EST_RE = /(^|\s)~(?!~)\s?(?:(\d+(?:[.,]\d+)?)\s?h)?\s?(?:(\d+)\s?m(?:in)?)?(?=$|[\s.,;)])/gi;
@@ -451,7 +451,7 @@ function setHierTitles(titles) {
 function plain(s, tags = null, depth = 0) {
   if (!s) return "";
   // Hide inline due marks only when the link really is a date ("due [[Steve]]" stays as written).
-  let t = s.replace(TODO_RE, "").replace(DONE_RE, "").replace(DUE_STRIP_RE, (m) => (titleToDate(m.match(/\[\[([^\]]+)\]\]/)[1]) ? "" : m)).replace(SOMEDAY_RE, "");
+  let t = s.replace(TODO_RE, "").replace(DONE_RE, "").replace(DUE_STRIP_RE, (m) => (titleToDate(m.match(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/)[1]) ? "" : m)).replace(SOMEDAY_RE, "");
   t = stripEstimate(t);
   for (const re of hierRes) t = t.replace(re, "");
   t = t.replace(/\[([^\]]*)\]\(\(\(([^()\s]+)\)\)\)/g, "$1");
@@ -465,13 +465,13 @@ function plain(s, tags = null, depth = 0) {
     if (typeof r === "string" && r.trim()) t = r;
   }
   // Tags come out of the text when the caller shows them as chips (pass an array to collect them).
-  if (tags) t = t.replace(/(^|\s)#(?:\[\[([^\]]+)\]\]|([\w\-/]+))(?![\w\-/])/g, (m, sp, a, b) => {
+  if (tags) t = t.replace(/(^|\s)#(?:\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|([\w\-/]+))(?![\w\-/])/g, (m, sp, a, b) => {
     const n = (a || b).trim();
     if (!showTag(n)) return m;
     if (!tags.some((x) => x.toLowerCase() === n.toLowerCase())) tags.push(n);
     return sp;
   }).replace(/\s{2,}/g, " ");
-  t = t.replace(/#\[\[([^\]]+)\]\]/g, "#$1").replace(/\[\[([^\]]+)\]\]/g, "$1");
+  t = t.replace(/#\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g, "#$1").replace(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g, "$1");
   t = t.replace(/\*\*|__|\^\^|~~/g, "").replace(/\{\{[^}]*\}\}/g, "").trim();
   return t.length > 160 ? t.slice(0, 157) + "…" : t;
 }
@@ -609,7 +609,7 @@ function attrMap(which) {
   return out;
 }
 const linkOf = (v) => {
-  const m = String(v || "").match(/\[\[([^\]]+)\]\]/);
+  const m = String(v || "").match(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/);
   return m ? m[1] : String(v || "").replace(/^#/, "").trim();
 };
 
@@ -778,7 +778,7 @@ function getPool(key) {
       const m = raw.match(REF_RE);
       if (m) return { uid, raw, order, taskUid: m[1] };
       // A project, optionally with hours set aside for it: [[Project]] ~5h
-      const p = raw.match(/^\s*#?\[\[([^\]]+)\]\]\s*(~\s?[\d.,hm ]+)?\s*$/);
+      const p = raw.match(/^\s*#?\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]\s*(~\s?[\d.,hm ]+)?\s*$/);
       return p ? { uid, raw, order, project: p[1], hours: p[2] ? parseEstimate(p[2]) : null } : null;
     })
     .filter(Boolean);
@@ -927,7 +927,7 @@ const entryCore = (s) => s.replace(TODO_RE, "").replace(DONE_RE, "").replace(new
 const nodeTitleOf = (s) => {
   let c = entryCore(s);
   for (const t of NODE_QUIET_TAGS) c = c.replace(new RegExp(`\\s*#(?:\\[\\[)?${reEsc(t)}(?:\\]\\])?(?![\\w\\-/])`, "gi"), "");
-  const m = c.match(/#?\[\[([^\]]+)\]\]/) || c.match(/(?:^|\s)#([\w\-/]+)/);
+  const m = c.match(/#?\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/) || c.match(/(?:^|\s)#([\w\-/]+)/);
   return (m ? m[1] : plain(c)).trim();
 };
 
@@ -1008,10 +1008,10 @@ function getTree() {
   for (const n of Object.values(nodes)) {
     // An estimate on the line (~24h) is the node's; tags add-ons keep there (#roadmap) aren't part of its name.
     n.estimate = parseEstimate(n.raw);
-    n.tags = [...n.raw.matchAll(/(?:^|\s)#(?:\[\[([^\]]+)\]\]|([\w\-/]+))/g)].map((m) => (m[1] || m[2]).toLowerCase());
+    n.tags = [...n.raw.matchAll(/(?:^|\s)#(?:\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|([\w\-/]+))/g)].map((m) => (m[1] || m[2]).toLowerCase());
     let core = stripEstimate(entryCore(n.raw));
     for (const re of quiet) core = core.replace(re, "");
-    n.label = core.replace(/#?\[\[([^\]]+)\]\]/g, "$1").replace(/\*\*|__/g, "").trim();
+    n.label = core.replace(/#?\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g, "$1").replace(/\*\*|__/g, "").trim();
     n.type = n.tag || typeByDepth(n.depth);
   }
   const byTitle = {};
@@ -2320,7 +2320,7 @@ function blockInfo(uid, snap) {
   });
 }
 /* #tags written on a line (not plain [[links]]), minus project names, type tags and #someday. */
-const TAG_RE = /#\[\[([^\]]+)\]\]|(?:^|[\s(])#([\w\-/]+)/g;
+const TAG_RE = /#\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|(?:^|[\s(])#([\w\-/]+)/g;
 const NOT_TAGS = new Set(["someday", "category", "project", "milestone", "todo", "done"]);
 function lineTags(s) {
   const out = [];
@@ -4322,7 +4322,7 @@ function setupCandidates(snap) {
   const bump = (n, w) => counts.set(n, (counts.get(n) || 0) + w);
   for (const t of snap.tasks) {
     const seen = new Set();
-    for (const m of t.raw.matchAll(/#\[\[([^\]]+)\]\]|\[\[([^\]]+)\]\]|(?:^|\s)#([\w\-/]+)/g)) {
+    for (const m of t.raw.matchAll(/#\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|(?:^|\s)#([\w\-/]+)/g)) {
       const n = (m[1] || m[2] || m[3]).trim();
       if (!ok(n) || seen.has(n.toLowerCase())) continue;
       seen.add(n.toLowerCase());
@@ -8316,7 +8316,7 @@ function coRoster() {
   const { re } = coPattern();
   return childrenOf(uid)
     .map((b) => {
-      const m = [...b.string.matchAll(re)][0] || [...b.string.matchAll(/\[\[([^\]]+)\]\]/g)][0];
+      const m = [...b.string.matchAll(re)][0] || [...b.string.matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g)][0];
       if (!m) return null;
       const a = {};
       for (const c of childrenOf(b.uid))
@@ -8372,7 +8372,7 @@ const coAttrNames = (n, key) => (n && n.attrs && n.attrs[key] ? coNamesIn(n.attr
 /* In an Owner:: or Watching:: line, any [[link]] is a person, whatever the format. */
 function coNamesIn(v) {
   const out = coPeopleIn(v);
-  for (const m of String(v || "").matchAll(/\[\[([^\]]+)\]\]/g)) if (!out.some((x) => coSame(x, m[1]))) out.push(m[1].trim());
+  for (const m of String(v || "").matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g)) if (!out.some((x) => coSame(x, m[1]))) out.push(m[1].trim());
   return out;
 }
 const coOwners = (n) => coAttrNames(n, "owner");
@@ -8477,7 +8477,7 @@ function coDone(full) {
   );
   for (const [, s, pt] of rows) {
     if (pt === projectsTitle() || !DONE_RE.test(s)) continue; // done tasks, not blocks that just mention [[DONE]]
-    const links = [...s.matchAll(/\[\[([^\]]+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
+    const links = [...s.matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
     // The deepest node it names (else its page), and everything above it, like an open task.
     const named = links.map((t) => nodeByTitle(org, t)).filter(Boolean);
     const pick = (list) => list.reduce((a, c) => (!a || c.depth > a.depth ? c : a), null);
@@ -8774,7 +8774,7 @@ async function rmSetAttr(uid, name, value) {
     if (getString(cur.uid) !== str) await updateBlock(cur.uid, str);
   } else await createBlock(uid, str, 0);
 }
-const rmLinks = (s) => [...String(s || "").matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => m[1]);
+const rmLinks = (s) => [...String(s || "").matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]/g)].map((m) => m[1]);
 const maxDate = (a, b) => (a > b ? a : b);
 const minDate = (a, b) => (a < b ? a : b);
 const daysBetween = (a, b) => Math.round((b - a) / DAY_MS);
@@ -8806,7 +8806,7 @@ function rmDone(snap) {
     );
     for (const [s, pt] of rows) {
       if (pt === projectsTitle() || !DONE_RE.test(s)) continue; // done tasks, not blocks that just mention [[DONE]]
-      const links = [...s.matchAll(/\[\[([^\]]+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
+      const links = [...s.matchAll(/\[\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\]|#([\w\-/]+)/g)].map((m) => m[1] || m[2]);
       // The deepest stage it names (a task tagged with a project and its milestone counts for the milestone), else its page.
       const named = links.map((t) => nodeByTitle(org, t)).filter(Boolean);
       const n = named.length ? named.reduce((a, c) => (c.depth > a.depth ? c : a)) : nodeByTitle(org, pt);
