@@ -433,7 +433,7 @@ function viewMiller(snap) {
       <div class="rp-scroll" data-scroll="m${c}">${body}${addFooter(c, key)}</div></div>`);
   }
   const back = ui.mpath.length ? `<button class="rp-pill rp-tiny rp-mback" data-mback>‹ Back</button>` : "";
-  return `<div class="rp-single">${masterTools()}${unfiledBanner(org)}${back}<div class="rp-miller">${cols.join("")}</div></div>`;
+  return `<div class="rp-single">${masterTools()}${unfiledBanner(org, snap)}${back}<div class="rp-miller">${cols.join("")}</div></div>`;
 }
 function masterTools() {
   const mode = `<div class="rp-seg rp-seg-sm"><button class="rp-pill ${ui.masterMode !== "due" ? "rp-on" : ""}" data-mmode="columns">Columns</button><button class="rp-pill ${ui.masterMode === "due" ? "rp-on" : ""}" data-mmode="due">By due date</button></div>`;
@@ -1200,8 +1200,11 @@ async function createFromSetup() {
 }
 
 /* After setup, the Master list says how many open tasks aren't in a project, and points old ones to Triage. */
-function unfiledBanner(org) {
-  if (setting("unfiledDismissed", false)) return "";
+/* Part of getting started: shown while a new graph still has setup steps left, then never again (a graph that was
+   already set up never sees it). */
+function unfiledBanner(org, snap) {
+  if (setting("unfiledDismissed", false) || setting("welcomeQuiet", false)) return "";
+  if (welcomeSteps(snap).every((x) => x.done || x.optional)) return "";
   const loose = org.inbox.length + org.triage.length;
   if (loose < 10) return "";
   return `<div class="rp-unfiled"><span><b>${loose} of your open tasks aren't in a project yet.</b> They still show in Weeks and Days. ${
