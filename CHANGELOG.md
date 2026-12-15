@@ -3,6 +3,7 @@
 Versions are written 0.MINOR.PATCH, with a two-digit patch (0.7.00, 0.7.01 … 0.7.99), until 1.0, the Roam Depot release. Before Dec 7, 2026 versions counted up as 0.30, 0.31 … 0.41; that run is now 0.5.0. Until v0.7.00, experimental add-ons lived on a separate `labs` branch with a `-labs.N` suffix; now they're Labs in Settings.
 
 ## Unreleased
+- Phones: one tap opens a category, project or milestone in the Master list (it used to take two: the first only showed its ⋯). Press and hold it for its menu; on touch screens its ⋯ always shows, like a card's ⋮.
 - Fonts come with the extension: Big Shoulders Display and Instrument Sans (SIL Open Font License, in `fonts/`) are built into extension.js, so Block & Conquer no longer loads anything from Google Fonts, and looks the same offline.
 - License: MIT (the LICENSE file), so others may use and build on Block & Conquer as long as the copyright line stays.
 

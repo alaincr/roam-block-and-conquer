@@ -219,6 +219,7 @@ async function onClick(e) {
   if ((el = closestData(t, "tbadd"))) return addTimeBlock(parseYmd(el.dataset.tbadd));
   if ((el = closestData(t, "act-global"))) return onGlobal(el.dataset.actGlobal);
   const mk = closestData(t, "mkey");
+  if (mk && Date.now() - heldAt < 1000) return; // held for its menu (phones), not tapped
   if (mk && !t.closest("[data-act]")) {
     const col = Number(mk.dataset.col);
     ui.mpath = [...ui.mpath.slice(0, col), mk.dataset.mkey];
@@ -1327,6 +1328,8 @@ async function nodeChoice(uid, v) {
 }
 function onContextMenu(e) {
   if (e.target.closest("input,textarea")) return;
+  // A phone's own long-press menu: the hold below opens ours instead (once, not twice).
+  if (hold || Date.now() - heldAt < 1000) return void e.preventDefault();
   const task = e.target.closest("[data-task]");
   if (task && task.dataset.task && !e.target.closest(".rp-pop")) {
     // Right-click any task: its details, the same panel as in the Master list.
@@ -1338,6 +1341,39 @@ function onContextMenu(e) {
   if (!el) return;
   e.preventDefault();
   openNodeMenu(el.dataset.node);
+}
+
+/* Phones: press and hold a category, project or milestone in the Master list for its menu (a tap opens it).
+ * Moving the finger (scrolling) or lifting it early cancels. */
+const HOLD_MS = 450;
+let hold = null;
+let heldAt = 0;
+function onHoldStart(e) {
+  if (e.pointerType !== "touch" || !window.matchMedia("(max-width: 760px)").matches) return;
+  const row = e.target.closest(".rp-mitem[data-node]");
+  if (!row || e.target.closest("[data-act]")) return;
+  const x = e.clientX;
+  const y = e.clientY;
+  const stop = () => {
+    clearTimeout(hold?.timer);
+    hold = null;
+    window.removeEventListener("pointermove", move, true);
+    window.removeEventListener("pointerup", stop, true);
+    window.removeEventListener("pointercancel", stop, true);
+  };
+  const move = (ev) => Math.hypot(ev.clientX - x, ev.clientY - y) > 10 && stop();
+  stop();
+  hold = {
+    timer: setTimeout(() => {
+      stop();
+      heldAt = Date.now(); // the tap that ends the hold doesn't also open the row
+      navigator.vibrate?.(10);
+      openNodeMenu(row.dataset.node);
+    }, HOLD_MS),
+  };
+  window.addEventListener("pointermove", move, true);
+  window.addEventListener("pointerup", stop, true);
+  window.addEventListener("pointercancel", stop, true);
 }
 
 /* Tab tooltips wait 1.5s the first time; once one has shown, moving along the tabs shows each at once. */
@@ -1375,6 +1411,7 @@ function openPanel(view) {
     root.addEventListener("input", acInput);
     root.addEventListener("change", onChange);
     root.addEventListener("pointerdown", onPointerDown);
+    root.addEventListener("pointerdown", onHoldStart);
     root.addEventListener("dragstart", onDragStart);
     root.addEventListener("dragover", onDragOver);
     root.addEventListener("dragleave", onDragLeave);

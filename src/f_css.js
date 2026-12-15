@@ -629,7 +629,9 @@ const CSS = `
 
 /* v0.15: node menu + floating timer */
 .rp-nmenu{flex:none;border:none;background:none;color:var(--ink-3);font-size:15px;line-height:1;padding:0 4px;cursor:pointer;border-radius:4px;opacity:0}
-.rp-mitem:hover .rp-nmenu,.rp-mitem.rp-sel .rp-nmenu{opacity:1}
+.rp-mitem.rp-sel .rp-nmenu{opacity:1}
+/* Only where there's a real hover: on a touch screen, a ⋯ that appears on hover made the first tap only show it. */
+@media (hover: hover){ .rp-mitem:hover .rp-nmenu{opacity:1} }
 .rp-nmenu:hover{color:var(--ink);background:var(--accent-soft)}
 .rp-typepick button{display:inline-flex;align-items:center;gap:6px}
 .rp-typepick button.rp-on{border-color:var(--accent)!important;color:var(--accent)!important;background:var(--accent-soft)!important}
@@ -924,7 +926,12 @@ const CSS = `
   #${PANEL_ID} .rp-card .rp-actions{display:flex;background:none;box-shadow:none}
   #${PANEL_ID} .rp-card .rp-actions .rp-act:not(.rp-kebab){display:none}
   #${PANEL_ID} .rp-kebab{font-size:18px;padding:2px 8px!important}
+  /* Categories, projects and milestones: ⋯ always shows (like ⋮ on cards); press and hold opens it on a phone. */
+  #${PANEL_ID} .rp-mitem .rp-nmenu{opacity:1}
+  #${PANEL_ID} .rp-mitem{-webkit-touch-callout:none}
 }
+/* Phones: holding a row opens its menu, so it isn't picked up to drag (nothing to drop it on in one column). */
+@media (hover: none) and (max-width: 760px){ #${PANEL_ID} .rp-mitem{-webkit-user-drag:none} }
 /* Phones: a layout of its own. Tabs move to a bottom bar, one column at a time, ⋮ for actions. */
 @media (max-width: 760px){
   #${PANEL_ID}{align-items:stretch;justify-content:stretch}

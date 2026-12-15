@@ -4678,6 +4678,7 @@ async function onClick(e) {
   if ((el = closestData(t, "tbadd"))) return addTimeBlock(parseYmd(el.dataset.tbadd));
   if ((el = closestData(t, "act-global"))) return onGlobal(el.dataset.actGlobal);
   const mk = closestData(t, "mkey");
+  if (mk && Date.now() - heldAt < 1000) return; // held for its menu (phones), not tapped
   if (mk && !t.closest("[data-act]")) {
     const col = Number(mk.dataset.col);
     ui.mpath = [...ui.mpath.slice(0, col), mk.dataset.mkey];
@@ -5786,6 +5787,8 @@ async function nodeChoice(uid, v) {
 }
 function onContextMenu(e) {
   if (e.target.closest("input,textarea")) return;
+  // A phone's own long-press menu: the hold below opens ours instead (once, not twice).
+  if (hold || Date.now() - heldAt < 1000) return void e.preventDefault();
   const task = e.target.closest("[data-task]");
   if (task && task.dataset.task && !e.target.closest(".rp-pop")) {
     // Right-click any task: its details, the same panel as in the Master list.
@@ -5797,6 +5800,39 @@ function onContextMenu(e) {
   if (!el) return;
   e.preventDefault();
   openNodeMenu(el.dataset.node);
+}
+
+/* Phones: press and hold a category, project or milestone in the Master list for its menu (a tap opens it).
+ * Moving the finger (scrolling) or lifting it early cancels. */
+const HOLD_MS = 450;
+let hold = null;
+let heldAt = 0;
+function onHoldStart(e) {
+  if (e.pointerType !== "touch" || !window.matchMedia("(max-width: 760px)").matches) return;
+  const row = e.target.closest(".rp-mitem[data-node]");
+  if (!row || e.target.closest("[data-act]")) return;
+  const x = e.clientX;
+  const y = e.clientY;
+  const stop = () => {
+    clearTimeout(hold?.timer);
+    hold = null;
+    window.removeEventListener("pointermove", move, true);
+    window.removeEventListener("pointerup", stop, true);
+    window.removeEventListener("pointercancel", stop, true);
+  };
+  const move = (ev) => Math.hypot(ev.clientX - x, ev.clientY - y) > 10 && stop();
+  stop();
+  hold = {
+    timer: setTimeout(() => {
+      stop();
+      heldAt = Date.now(); // the tap that ends the hold doesn't also open the row
+      navigator.vibrate?.(10);
+      openNodeMenu(row.dataset.node);
+    }, HOLD_MS),
+  };
+  window.addEventListener("pointermove", move, true);
+  window.addEventListener("pointerup", stop, true);
+  window.addEventListener("pointercancel", stop, true);
 }
 
 /* Tab tooltips wait 1.5s the first time; once one has shown, moving along the tabs shows each at once. */
@@ -5834,6 +5870,7 @@ function openPanel(view) {
     root.addEventListener("input", acInput);
     root.addEventListener("change", onChange);
     root.addEventListener("pointerdown", onPointerDown);
+    root.addEventListener("pointerdown", onHoldStart);
     root.addEventListener("dragstart", onDragStart);
     root.addEventListener("dragover", onDragOver);
     root.addEventListener("dragleave", onDragLeave);
@@ -7557,7 +7594,9 @@ const CSS = `
 
 /* v0.15: node menu + floating timer */
 .rp-nmenu{flex:none;border:none;background:none;color:var(--ink-3);font-size:15px;line-height:1;padding:0 4px;cursor:pointer;border-radius:4px;opacity:0}
-.rp-mitem:hover .rp-nmenu,.rp-mitem.rp-sel .rp-nmenu{opacity:1}
+.rp-mitem.rp-sel .rp-nmenu{opacity:1}
+/* Only where there's a real hover: on a touch screen, a ⋯ that appears on hover made the first tap only show it. */
+@media (hover: hover){ .rp-mitem:hover .rp-nmenu{opacity:1} }
 .rp-nmenu:hover{color:var(--ink);background:var(--accent-soft)}
 .rp-typepick button{display:inline-flex;align-items:center;gap:6px}
 .rp-typepick button.rp-on{border-color:var(--accent)!important;color:var(--accent)!important;background:var(--accent-soft)!important}
@@ -7852,7 +7891,12 @@ const CSS = `
   #${PANEL_ID} .rp-card .rp-actions{display:flex;background:none;box-shadow:none}
   #${PANEL_ID} .rp-card .rp-actions .rp-act:not(.rp-kebab){display:none}
   #${PANEL_ID} .rp-kebab{font-size:18px;padding:2px 8px!important}
+  /* Categories, projects and milestones: ⋯ always shows (like ⋮ on cards); press and hold opens it on a phone. */
+  #${PANEL_ID} .rp-mitem .rp-nmenu{opacity:1}
+  #${PANEL_ID} .rp-mitem{-webkit-touch-callout:none}
 }
+/* Phones: holding a row opens its menu, so it isn't picked up to drag (nothing to drop it on in one column). */
+@media (hover: none) and (max-width: 760px){ #${PANEL_ID} .rp-mitem{-webkit-user-drag:none} }
 /* Phones: a layout of its own. Tabs move to a bottom bar, one column at a time, ⋮ for actions. */
 @media (max-width: 760px){
   #${PANEL_ID}{align-items:stretch;justify-content:stretch}
