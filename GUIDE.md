@@ -62,6 +62,10 @@ This is the step most planners skip. In **Schedule**, lay out your week's timebl
 - **The strip on top totals your hours** for each kind of block. Click one to set a weekly minimum or maximum ("at least 15h of deep work").
 - Give a block a color, and every block with that name gets it.
 
+### Calendar: your meetings on your schedule
+
+Your Google Calendar events on **Schedule** and **Today**, so you can build your timeblocks around them. It reads them through the **Google** extension by RoamJS (install it from Roam Depot and sign in there). Events are only shown, never written to your graph. **↻ Calendar** gets them again. To hide them, turn off **Show Google Calendar events** in Settings.
+
 ## Fill your days
 
 **Days** puts the week's days side by side, with their timeblocks. Drag the week's tasks into the block where you'll do them. The **3 · 5 · 7** switch shows three days, the weekdays, or the whole week.
@@ -113,12 +117,6 @@ For projects with a deadline that run for months: a thesis, a grant, a book. A r
 **All roadmaps** puts every roadmap on one timeline, with your hours a week underneath. Use it to plan the stages themselves and make sure there's time for them: when one project has an intense two weeks coming, you can see it and keep the others from clamoring for attention at the same time.
 
 ![Roadmaps: all roadmaps on one timeline, with hours a week underneath](https://raw.githubusercontent.com/ymshulman/roam-block-and-conquer/main/docs/screenshots/roadmaps.png)
-
-### Calendar: your meetings on your schedule
-
-Your Google Calendar events on **Schedule** and **Today**, so you can build your timeblocks around them. It reads them through the **Google** extension by RoamJS (install it from Roam Depot and sign in there). Events are only shown, never written to your graph. **↻ Calendar** gets them again.
-
-![Calendar: Google Calendar events at their times inside the week's timeblocks](https://raw.githubusercontent.com/ymshulman/roam-block-and-conquer/main/docs/screenshots/schedule.png)
 
 ### Collaboration: shared graphs
 
@@ -176,4 +174,4 @@ In Roam's **Settings → Block & Conquer**, in groups:
 
 - **Time Tracker:** timers use its format, and your categories, projects and milestones are kept as its categories (under yours, which are never touched).
 - **Better Tasks:** due dates, start dates, projects and Someday go through Better Tasks, using your attribute names, and planning a task for a day sets its start date. On automatically when Better Tasks is installed.
-- **Google (by RoamJS):** the Calendar lab reads your events through it.
+- **Google (by RoamJS):** the calendar reads your events through it.

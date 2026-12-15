@@ -17,6 +17,7 @@ body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;ba
 </div>
 <div style="display:flex"><div class="roam-sidebar-content" style="width:200px;background:#2f3437;color:#ccc;font-size:14px;padding:12px 0"><div class="log-button">Daily Notes</div><div class="log-button">Graph Overview</div><div class="log-button">All Pages</div></div><div class="page" style="flex:1"><h1>December 2nd, 2026</h1><p>• Meeting notes…</p></div><div id="right-sidebar" style="width:0;overflow:hidden;background:#fafafa;border-left:1px solid #ddd;height:calc(100vh - 57px);font-size:13px"></div></div>
 <script>
+const LABS=new URLSearchParams(location.search).get("labs"); // ?labs=Alex%20Kim: roadmaps, a team and calendar events too (README shots)
 const NS=location.search.includes("legacy")?"Planner":"Block & Conquer";
 const pad=n=>String(n).padStart(2,"0");
 const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -41,10 +42,10 @@ const dueI=(m,d,y=2026)=>` due [[${D(m,d,y)}]]`;
 // meeting notes on daily pages (for Context)
 let p=page(D(11,30)); let m1=add(p,"Kickoff with [[Northwind]]");
 add(m1,"They want the site live before the spring campaign"); add(m1,"Dana owns the design review");
-t.wire=add(m1,TODO+"Finalize homepage wireframes ~3h #[[Website redesign]]"+dueI(12,4)); add(t.wire,"Use the new type scale from the brand guide"); add(t.wire,"Mobile first");
+t.wire=add(m1,TODO+"Finalize homepage wireframes ~3h #[["+(LABS?"Public launch":"Website redesign")+"]]"+dueI(12,4)); add(t.wire,"Use the new type scale from the brand guide"); add(t.wire,"Mobile first");
 t.mob=add(m1,TODO+"Review mobile layouts with Dana ~45m #[[Website redesign]]");
-t.about=T("Website redesign","Write copy for About page ~1h");
-t.beta=T("Website redesign","Set up staging site for beta testers");
+t.about=T(LABS?"Public launch":"Website redesign","Write copy for About page ~1h");
+t.beta=T(LABS?"Public launch":"Website redesign","Set up staging site for beta testers");
 t.rev=T("Q4 report","Pull revenue numbers for Q4 report ~2h #analysis"+dueI(12,9));
 t.exec=T("Q4 report","Draft executive summary ~2h #writing"); t.charts=T("Q4 report","Make charts for the board deck");
 t.wel=T("Client onboarding","Send welcome packet to Northwind ~30m");
@@ -81,8 +82,23 @@ t.d11=add(page(D(11,23)),DONE+"Draft newsletter for November ~1h30m #drafting #[
 // projects outline
 {const tt=page("roam/depot/time tracker"); add(tt,"**Categories** for Time tracker {{Time Tracker/Manage categories}}");}
 const pp=page(NS+"/Projects");
+if(LABS){
+const wk=add(pp,"[[Work]] 💼"); add(wk,"Color:: blue"); add(wk,"Icon:: briefcase"); const wsite=add(wk,"{{[[TODO]]}} [[Website redesign]] due [["+D(1,29,2027)+"]] #roadmap #project"); add(wsite,"Owner:: [[Dana Lee]]"); add(wsite,"Watching:: [[Alex Kim]]");
+ {const b1=add(wsite,DONE+"[[Design]] ~12h due [["+D(11,27)+"]] #milestone"); add(b1,"Starts:: [["+D(11,9)+"]]");
+  const b2=add(wsite,TODO+"[[Launch beta]] ~10h due [["+D(12,16)+"]] #milestone"); add(b2,"Starts:: [["+D(11,30)+"]]"); add(b2,"Owner:: [[Dana Lee]]");
+  const b3=add(wsite,TODO+"[[Public launch]] ~6h due [["+D(1,15,2027)+"]] #milestone"); add(b3,"Starts:: [["+D(1,4,2027)+"]]"); add(b3,"Owner:: [[Alex Kim]]");} const q4=add(wk,"[[Q4 report]]"); add(q4,"[[Board deck]] due [["+D(12,4)+"]]"); add(wk,"[[Client onboarding]]");
+const wr=add(pp,"[[Writing]] ✍️"); add(wr,"Color:: violet"); add(wr,"Icon:: pen"); const nlp=add(wr,"[[Newsletter]]"); add(nlp,"Goal:: 3h / week");
+const bp=add(wr,"{{[[TODO]]}} [[Book proposal]] due [["+D(3,26,2027)+"]] #roadmap #project"); add(bp,"Owner:: [[Alex Kim]]");
+{const st=(name,est,due,starts,done,owner)=>{const b=add(bp,(done?DONE:TODO)+"[["+name+"]]"+(est?" ~"+est:"")+" due [["+due+"]] #milestone"); if(starts) add(b,"Starts:: "+starts); if(owner) add(b,"Owner:: [["+owner+"]]"); return b;};
+ st("Research","6h",D(11,25),"[["+D(11,9)+"]]",true); st("Chapter outline","8h",D(12,18),"[["+D(12,1)+"]]"); st("Sample chapter","24h",D(1,22,2027),"after [[Chapter outline]] at 75%",false,"Sam Ortiz"); st("Market and comps","6h",D(1,8,2027),"[["+D(12,21)+"]]",false,"Priya Nair"); st("Polish and submit",null,D(2,12,2027),"[["+D(2,1,2027)+"]]");}
+} else {
 const wk=add(pp,"[[Work]] 💼"); add(wk,"Color:: blue"); add(wk,"Icon:: briefcase"); const wsite=add(wk,"[[Website redesign]]"); add(wsite,"[[Launch beta]] due [["+D(12,16)+"]]"); const q4=add(wk,"[[Q4 report]]"); add(q4,"[[Board deck]] due [["+D(12,4)+"]]"); add(wk,"[[Client onboarding]]");
 const wr=add(pp,"[[Writing]] ✍️"); add(wr,"Color:: violet"); add(wr,"Icon:: pen"); const nlp=add(wr,"[[Newsletter]]"); add(nlp,"Goal:: 3h / week"); const bp=add(wr,"[[Book proposal]]"); add(bp,"[[Chapter outline]] due [["+D(12,18)+"]]");
+}
+if(LABS) {const ro=page(NS+"/People"); ["Alex Kim","Dana Lee","Sam Ortiz","Priya Nair"].forEach(n=>add(ro,"[["+n+"]]"));
+ T("Website redesign","Fix the signup form on mobile with [[Dana Lee]] ~1h"); T("Website redesign","QA the beta checklist [[Dana Lee]] ~2h");
+ T("Book proposal","Draft the sample chapter opening [[Sam Ortiz]] #[[Sample chapter]] ~3h"); T("Book proposal","Pull sales numbers for five comparable titles [[Priya Nair]] #[[Market and comps]] ~2h");
+ T("Q4 report","Collect regional numbers [[Sam Ortiz]] ~1h");}
 const hm_=add(pp,"[[Home]] 🏡"); add(hm_,"Color:: amber"); add(hm_,"Icon:: home"); add(hm_,"[[Kitchen renovation]]");
 const he=add(pp,"[[Health]] 🏃"); add(he,"Color:: teal"); add(he,"Icon:: run"); const hmt=add(he,"[[Half marathon training]]"); add(hmt,"Goal:: 4h / week");
 // templates
@@ -167,6 +183,19 @@ window.roamAlphaAPI={data:{q,pull:(sel,[k,uid])=>{const b=blocks[uid]; if(!b) re
   util:{generateUID:gen,dateToPageTitle:dTitle,dateToPageUid:dUid,pageTitleToDate:pTitleToDate},
   ui:{blockContextMenu:{addCommand(){},removeCommand(){}},rightSidebar:{addWindow:(w)=>{window.sidebarWindows=(window.sidebarWindows||[]).concat([w.window]);const sb=document.getElementById("right-sidebar");sb.style.width="420px";sb.innerHTML="<div style='padding:16px'><b>Sidebar</b><br>"+window.sidebarWindows.map(x=>x.type+": "+(byUid[x["block-uid"]]?.string||byUid[x["block-uid"]]?.title)).join("<br>")+"</div>";},open(){}},mainWindow:{openPage(){},openBlock(){}},getFocusedBlock:()=>null}};
 window.cmds={}; const settings={defaultTemplate:"Default week",showDue:true,blockColors:{"deep work":"blue","meetings":"amber","admin":"slate","lunch & email":"green","morning routine":"teal","writing":"violet","run":"coral","family":"green","weekly review":"teal","plan the week":"violet","client work":"rose"}}; if(location.search.includes("mode=yes")) settings.btMode="Yes"; const qs=new URLSearchParams(location.search); if(qs.get("crumbs")) settings.breadcrumbs=qs.get("crumbs"); if(qs.get("fresh")) delete settings.defaultTemplate; if(qs.get("newgraph")) for(const t of Object.keys(pages)) if(t.startsWith("Block & Conquer/")) delete pages[t]; if(qs.get("labs")) Object.assign(settings,{labs_collab:true,labs_roadmaps:true,collabMe:qs.get("labs")});
+if(LABS) window.roamjs={extension:{google:{fetchGoogleCalendar:async({startDatePageTitle,endDatePageTitle})=>{
+  const toD=t=>window.roamAlphaAPI.util.pageTitleToDate?window.roamAlphaAPI.util.pageTitleToDate(t):null;
+  const a=pTitleToDate(startDatePageTitle), b=pTitleToDate(endDatePageTitle); const out=[];
+  for(let d=new Date(a);d<=b;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)){
+    const iso=(h,m)=>new Date(d.getFullYear(),d.getMonth(),d.getDate(),h,m).toISOString(); const ev=(t,h1,m1,h2,m2,loc)=>out.push({text:t,event:{summary:t,start:{dateTime:iso(h1,m1)},end:{dateTime:iso(h2,m2)},htmlLink:"https://calendar.google.com/",location:loc||""}});
+    const w=d.getDay();
+    if(w===1){ev("Team standup",9,30,10,0,"Zoom");ev("1:1 with Dana",14,0,14,30);}
+    if(w===2){ev("Team standup",9,30,10,0,"Zoom");ev("Dentist",16,0,17,0,"Main St");}
+    if(w===3){ev("Team standup",9,30,10,0,"Zoom");ev("Client call: Northwind",13,0,14,0);ev("Design review",14,30,15,30);}
+    if(w===4){ev("Team standup",9,30,10,0,"Zoom");ev("Lunch with Priya",12,0,13,0,"Café Rio");}
+    if(w===5){ev("Team standup",9,30,10,0,"Zoom");ev("Demo day",15,0,16,0);}
+    if(w===6){out.push({text:"Half marathon",event:{summary:"Half marathon (race day)",start:{date:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`},end:{date:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()+1).padStart(2,"0")}`}}});}
+  } return out; }}}};
 window.btCalls=[];
 // Simulate Roam's own shortcuts swallowing keys at the document level (capture phase).
 if(location.search.includes("roamkeys")) document.addEventListener("keydown",e=>{ if(["ArrowRight","ArrowLeft","Tab","d","s","n","t"].includes(e.key)) e.stopPropagation(); },true);

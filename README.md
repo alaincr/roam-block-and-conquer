@@ -24,6 +24,9 @@ Had a great week? Save your schedule as a template. See how many hours across th
 
 ![Schedule: a week of color-coded timeblocks with Google Calendar events, and the week's hours for each kind of block](https://raw.githubusercontent.com/ymshulman/roam-block-and-conquer/main/docs/screenshots/schedule.png)
 
+## Your calendar on your schedule
+See your Google Calendar events right on Schedule and Today, so you can build your timeblocks around your meetings. (Through the Google extension by RoamJS.)
+
 ## Conquer each day
 Today shows just the day's timeblocks and tasks. Anything you didn't get to yesterday waits under **Left behind**. One click starts a timer, which gets compared to any time estimates you set. Later, you can see stats about your work and look for patterns where specific types of tasks (e.g., #planning, #drafting, #coding) might take you longer than expected.
 
@@ -43,7 +46,7 @@ The power of keeping tasks in Roam is that each one remembers where it came from
 Every plan is ordinary Roam blocks and pages, readable and editable without the extension. Timers and project categories work with the Time Tracker extension, and due dates work with Better Tasks.
 
 ## Labs
-Experimental features are optional, and add levels of project planning, calendars and collaboration. Currently, these are Roadmaps, Calendar and Collaboration. They come with the extension; turn each one on in Settings → Labs.
+Experimental features are optional, and add levels of project planning and collaboration. Currently, these are Roadmaps and Collaboration. They come with the extension; turn each one on in Settings → Labs.
 
 (They are labeled experimental partly because everything above is something the author has personally used for years in a mashup of platforms, and has now built into Roam for his own use. Labs are features he has not been using and may not personally find use for.)
 
@@ -53,9 +56,6 @@ Plan your project milestones on a clear Gantt chart, dragging bars to adjust whe
 ![Roadmaps: all roadmaps on one timeline, with hours a week underneath](https://raw.githubusercontent.com/ymshulman/roam-block-and-conquer/main/docs/screenshots/roadmaps.png)
 
 ![A roadmap: its stages on a timeline, with the selected stage's details](https://raw.githubusercontent.com/ymshulman/roam-block-and-conquer/main/docs/screenshots/roadmap.png)
-
-### Your calendar on your schedule
-See your Google Calendar events right on Schedule and Today, so you can build your timeblocks around your meetings. (Through the Google extension by RoamJS.)
 
 ### Collaborate
 Use a shared graph to collaborate on projects with others. View only your own tasks, also watch the progress of milestones you care about, or view everything as a project manager.
