@@ -415,6 +415,12 @@ const CSS = `
 .rp-pgname{font-family:var(--display);font-weight:700;font-size:19px}
 .rp-pgtasks{margin-top:6px;padding-left:2px}
 .rp-pgtask{font-size:13px;color:var(--ink-2);padding:1px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rp-process .rp-tools.rp-pgby{margin-top:-6px}
+.rp-pgby .rp-hint{margin-left:0}
+.rp-pglink{cursor:pointer}
+.rp-pglink:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.rp-pgfrom{color:var(--ink-3)}
+.rp-pgdiv{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:18px 2px 8px}
 .rp-pgtask::before{content:"☐ ";color:var(--ink-3)}
 .rp-pgmore{color:var(--ink-3)}
 .rp-pgmore::before{content:""}
