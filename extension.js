@@ -1097,12 +1097,17 @@ function getTaskContexts() {
 function readTaskContexts() {
   const direct = {};
   const around = {};
-  const put = (map, u, t) => (map[u] = map[u] || new Set()).add(String(t).toLowerCase());
+  const names = {}; // lowercase title → title as written, for display (Triage's "Pages mentioned")
+  const put = (map, u, t) => {
+    const l = String(t).toLowerCase();
+    names[l] = names[l] || String(t);
+    (map[u] = map[u] || new Set()).add(l);
+  };
   q(`[:find ?uid ?t :where [?todo :node/title "TODO"] [?b :block/refs ?todo] [?b :block/uid ?uid]
       [?b :block/refs ?r] [?r :node/title ?t]]`).forEach(([u, t]) => put(direct, u, t));
   q(`[:find ?uid ?t :where [?todo :node/title "TODO"] [?b :block/refs ?todo] [?b :block/uid ?uid]
       [?b :block/parents ?a] [?a :block/refs ?r] [?r :node/title ?t]]`).forEach(([u, t]) => put(around, u, t));
-  return { direct, around };
+  return { direct, around, names };
 }
 
 /* The node a block belongs to: the project it names in its project attribute, else the deepest node it mentions,
@@ -4875,27 +4880,39 @@ async function onProc(cmd) {
   const [k, ...rest] = cmd.split(":");
   const arg = rest.join(":");
   if (k === "open") {
-    ui.proc = { source: arg || "triage", mode: "groups", page: null, seen: new Set() };
+    ui.proc = { source: arg || "triage", mode: "groups", group: null, seen: new Set() };
     ui.view = "process";
     return render();
   }
   if (k === "src") {
-    ui.proc = { source: arg, mode: "groups", page: null, seen: new Set() };
+    ui.proc = { source: arg, mode: "groups", group: null, seen: new Set() };
+    return render();
+  }
+  if (k === "groupby") {
+    setSetting("triageGroup", arg);
     return render();
   }
   if (k === "groups") {
     ui.proc.mode = "groups";
-    ui.proc.page = null;
+    ui.proc.group = null;
     ui.proc.seen = new Set();
     return render();
   }
   if (k === "one") {
+    // Going through one group remembers how it was grouped, so the queue holds still while you work.
+    const by = procGrouping();
+    const g = arg ? procGroups(procList(snapshot()), by).find((x) => x.key === arg) : null;
     ui.proc.mode = "tasks";
-    ui.proc.page = arg || null;
+    ui.proc.group = g ? { key: g.key, by, label: g.label, kind: g.kind } : null;
     ui.proc.seen = new Set();
     return render();
   }
   if (k === "do") return procDecide(arg);
+  if (k === "page") {
+    const pu = pageUidByTitle(arg);
+    if (pu) openInSidebar(pu, true);
+    return;
+  }
   if (k === "sidebar") {
     const task = procQueue(snapshot())[0];
     if (task) openContextInSidebar(task.uid, contextParts(task.uid));
@@ -5138,11 +5155,69 @@ const PROC_KEYS = {
   p: ["project", "File in project…"],
   u: ["due", "Due date…"],
 };
+/* ------------------------------------------------- Triage & Inbox groups
+ * By the page a task was written on, with daily notes optionally rolled up into their week, month or year (other pages
+ * stay one group each, listed after the dates); or by the pages a task mentions, like Roam's linked-reference filters:
+ * pages in the task, in its parent blocks, and the page it's on, each with its count. A task that mentions several pages
+ * is in each of their groups. */
+const PROC_GROUPINGS = [["page", "Page"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["mentions", "Pages mentioned"]];
+const procGrouping = () => {
+  const g = setting("triageGroup", "page");
+  return PROC_GROUPINGS.some(([k]) => k === g) ? g : "page";
+};
+const procList = (snap) => (ui.proc.source === "inbox" ? organize(snap).inbox : organize(snap).triage);
+// Not worth grouping by: checkbox pages, Better Tasks attributes, the planner's own pages, and dates (the date
+// groupings cover those).
+const procSkipMention = (name) => /^(TODO|DONE)$/.test(name) || /^BT_attr/i.test(name) || name.startsWith(`${prefix()}/`) || !!titleToDate(name);
+function procMentions(task) {
+  const ctx = getTaskContexts();
+  const out = new Map(); // lowercase title → title as written
+  const add = (l, name) => !out.has(l) && !procSkipMention(name) && out.set(l, name);
+  for (const set of [ctx.direct[task.uid], ctx.around[task.uid]]) if (set) for (const l of set) add(l, (ctx.names && ctx.names[l]) || l);
+  add(task.page.toLowerCase(), task.page);
+  return out;
+}
+/* The groups one task is in, for a grouping. kind: page (a real page), date (a day, week, month or year of daily
+ * notes), none (mentions no page). */
+function procKeysOf(task, by) {
+  if (by === "mentions") {
+    const m = procMentions(task);
+    if (!m.size) return [{ key: "r:", label: "No page mentioned", kind: "none" }];
+    return [...m].map(([l, name]) => ({ key: `r:${l}`, label: name, kind: "page" }));
+  }
+  const d = titleToDate(task.page);
+  if (!d || by === "page") return [{ key: `p:${task.page}`, label: task.page, kind: "page", date: d }];
+  if (by === "week") {
+    const ws = weekStartOf(d);
+    return [{ key: `w:${ymd(ws)}`, label: `Week ${weekNum(ws)} · ${weekRange(ws)}, ${addDays(ws, 6).getFullYear()}`, kind: "date", date: ws }];
+  }
+  if (by === "month") return [{ key: `m:${monthKey(d)}`, label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`, kind: "date", date: new Date(d.getFullYear(), d.getMonth(), 1) }];
+  return [{ key: `y:${d.getFullYear()}`, label: String(d.getFullYear()), kind: "date", date: new Date(d.getFullYear(), 0, 1) }];
+}
+function procGroups(list, by) {
+  const groups = new Map();
+  for (const t of list)
+    for (const k of procKeysOf(t, by)) {
+      if (!groups.has(k.key)) groups.set(k.key, { ...k, tasks: [] });
+      groups.get(k.key).tasks.push(t);
+    }
+  const bySize = (a, b) => b.tasks.length - a.tasks.length || a.label.localeCompare(b.label);
+  const rank = (g) => (g.kind === "date" ? 0 : g.kind === "page" ? 1 : 2);
+  // Dates newest first, then pages by size, then "No page mentioned".
+  return [...groups.values()].sort((a, b) => rank(a) - rank(b) || (a.kind === "date" ? b.date - a.date : bySize(a, b)));
+}
+const procInGroup = (t, grp) => procKeysOf(t, grp.by).some((k) => k.key === grp.key);
+function procGroupPhrase(grp) {
+  if (grp.kind === "none") return "mentioning no page";
+  if (grp.by === "mentions") return `mentioning “${grp.label}”`;
+  if (grp.kind === "date") return `written in ${grp.by === "week" ? grp.label.split(" · ")[0].toLowerCase() : grp.label}`;
+  return `from “${grp.label}”`;
+}
+
 function procQueue(snap) {
-  const org = organize(snap);
   const pr = ui.proc;
-  let list = pr.source === "inbox" ? org.inbox : org.triage;
-  if (pr.page) list = list.filter((t) => t.page === pr.page);
+  let list = procList(snap);
+  if (pr.group) list = list.filter((t) => procInGroup(t, pr.group));
   return list.filter((t) => !pr.seen.has(t.uid));
 }
 async function procDecide(kind) {
@@ -5175,12 +5250,13 @@ async function procDecide(kind) {
   await act(fn, `${labels[kind]} (Process)`);
   undoStack[undoStack.length - 1] && (undoStack[undoStack.length - 1].procUid = uid);
 }
-async function procGroup(page, kind) {
-  const org = organize(snapshot());
-  const list = (ui.proc.source === "inbox" ? org.inbox : org.triage).filter((t) => t.page === page);
-  if (!list.length) return;
+async function procGroup(key, kind) {
+  const by = procGrouping();
+  const g = procGroups(procList(snapshot()), by).find((x) => x.key === key);
+  if (!g) return;
+  const list = g.tasks;
   const label = { someday: "Someday", done: "done", notask: "no longer needed" }[kind];
-  if (!(await confirmBox(`Mark all ${list.length} task${list.length === 1 ? "" : "s"} from "${page}" as ${label}?`, "Yes"))) return;
+  if (!(await confirmBox(`Mark all ${list.length} task${list.length === 1 ? "" : "s"} ${procGroupPhrase({ ...g, by })} as ${label}?`, "Yes"))) return;
   await act(async () => {
     for (const t of list) {
       if (kind === "someday") await setSomeday(t.uid, true);
@@ -5196,41 +5272,57 @@ function viewProcess(snap) {
   const srcName = pr.source === "inbox" ? "Inbox" : "Triage";
   const switcher = `<div class="rp-seg rp-seg-sm"><button class="rp-pill ${pr.source === "triage" ? "rp-on" : ""}" data-proc="src:triage">Triage ${org.triage.length}</button><button class="rp-pill ${pr.source === "inbox" ? "rp-on" : ""}" data-proc="src:inbox">Inbox ${org.inbox.length}</button></div>`;
   if (pr.mode === "groups") {
-    const groups = {};
-    for (const t of all) (groups[t.page] = groups[t.page] || []).push(t);
-    const rows = Object.entries(groups)
-      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-      .map(
-        ([page, ts]) => `<div class="rp-pgroup">
-          <div class="rp-pghead"><span class="rp-pgname">${esc(page)}</span><span class="rp-count">${ts.length} task${ts.length === 1 ? "" : "s"}</span>
+    const by = procGrouping();
+    const groups = procGroups(all, by);
+    const hints = {
+      page: "Grouped by the page each task was written on.",
+      week: "Tasks on daily notes grouped by the week they were written, newest first. Tasks on other pages are grouped by page, after the weeks.",
+      month: "Tasks on daily notes grouped by the month they were written, newest first. Tasks on other pages are grouped by page, after the months.",
+      year: "Tasks on daily notes grouped by the year they were written, newest first. Tasks on other pages are grouped by page, after the years.",
+      mentions: "Grouped by the pages each task mentions, in itself, its parent blocks or the page it's on, like Roam's linked-reference filters. A task that mentions several pages shows up under each.",
+    };
+    const groupBy = `<div class="rp-tools rp-pgby"><span class="rp-hint">Group by</span><div class="rp-seg rp-seg-sm">${PROC_GROUPINGS.map(
+      ([k, l]) => `<button class="rp-pill ${by === k ? "rp-on" : ""}" data-proc="groupby:${k}">${l}</button>`
+    ).join("")}</div>${by === "mentions" && groups.length ? `<span class="rp-hint">${groups.filter((g) => g.kind === "page").length} pages</span>` : ""}</div>`;
+    let prevKind = null;
+    const rows = groups
+      .map((g) => {
+        const div = by !== "page" && by !== "mentions" && g.kind === "page" && prevKind === "date" ? `<div class="rp-pgdiv">Other pages</div>` : "";
+        prevKind = g.kind;
+        const ts = g.tasks;
+        const name = g.kind === "page" ? `<span class="rp-pgname rp-pglink" data-proc="page:${esc(g.label)}" title="Open “${esc(g.label)}” in the sidebar">${esc(g.label)}</span>` : `<span class="rp-pgname">${esc(g.label)}</span>`;
+        return `${div}<div class="rp-pgroup">
+          <div class="rp-pghead">${name}<span class="rp-count">${ts.length} task${ts.length === 1 ? "" : "s"}</span>
             <span style="flex:1"></span>
-            <button class="rp-pill rp-tiny" data-proc="one:${esc(page)}">Go through these</button>
-            <button class="rp-pill rp-tiny" data-proc="all-someday:${esc(page)}">All → Someday</button>
-            <button class="rp-pill rp-tiny" data-proc="all-notask:${esc(page)}">None needed anymore</button>
-            <button class="rp-pill rp-tiny" data-proc="all-done:${esc(page)}">All done</button></div>
-          <div class="rp-pgtasks">${ts.slice(0, 4).map((t) => `<div class="rp-pgtask">${esc(plain(t.raw))}</div>`).join("")}${ts.length > 4 ? `<div class="rp-pgtask rp-pgmore">+ ${ts.length - 4} more</div>` : ""}</div>
-        </div>`
-      )
+            <button class="rp-pill rp-tiny" data-proc="one:${esc(g.key)}">Go through these</button>
+            <button class="rp-pill rp-tiny" data-proc="all-someday:${esc(g.key)}">All → Someday</button>
+            <button class="rp-pill rp-tiny" data-proc="all-notask:${esc(g.key)}">None needed anymore</button>
+            <button class="rp-pill rp-tiny" data-proc="all-done:${esc(g.key)}">All done</button></div>
+          <div class="rp-pgtasks">${ts.slice(0, 4).map((t) => `<div class="rp-pgtask">${esc(plain(t.raw))}${g.kind === "date" && by !== "page" ? `<span class="rp-pgfrom"> · ${esc(t.page)}</span>` : ""}</div>`).join("")}${ts.length > 4 ? `<div class="rp-pgtask rp-pgmore">+ ${ts.length - 4} more</div>` : ""}</div>
+        </div>`;
+      })
       .join("");
     return `<div class="rp-single rp-process">
-      <div class="rp-tools">${switcher}<span class="rp-hint">Grouped by the page each task was written on. Clear whole pages first, then go one by one.</span>
+      <div class="rp-tools">${switcher}<span class="rp-hint">${hints[by]} Clear whole groups first, then go one by one.</span>
         <span style="flex:1"></span><button class="rp-pill rp-primary" data-proc="one:" ${all.length ? "" : "disabled"}>Go through all ${all.length}, one by one →</button></div>
+      ${groupBy}
       <div class="rp-scroll" data-scroll="proc">${rows || `<div class="rp-pdone">${srcName} is empty. Nicely done.</div>`}</div></div>`;
   }
   const queue = procQueue(snap);
   const total = queue.length + pr.seen.size;
   const task = queue[0];
-  const back = `<button class="rp-pill rp-tiny" data-proc="groups">← Pages</button>`;
+  const back = `<button class="rp-pill rp-tiny" data-proc="groups">← Groups</button>`;
+  const from = pr.group ? procGroupPhrase(pr.group) : "";
   if (!task)
     return `<div class="rp-single rp-process"><div class="rp-tools">${back}${switcher}</div>
-      <div class="rp-pdone">${pr.page ? `Done with “${esc(pr.page)}”.` : `${srcName} is clear.`} <button class="rp-pill" data-proc="groups">Back to pages</button></div></div>`;
+      <div class="rp-pdone">${pr.group ? `Done with the tasks ${esc(from)}.` : `${srcName} is clear.`} <button class="rp-pill" data-proc="groups">Back to groups</button></div></div>`;
   const parts = contextParts(task.uid);
   const done = pr.seen.size;
   const btns = Object.entries(PROC_KEYS)
     .map(([k, [kind, label]]) => `<button class="rp-pkey" data-proc="do:${kind}"><kbd>${k.toUpperCase()}</kbd>${label}</button>`)
     .join("");
   return `<div class="rp-single rp-process">
-    <div class="rp-tools">${back}${switcher}<span class="rp-hint">${pr.page ? `From “${esc(pr.page)}” · ` : ""}${done + 1} of ${total}</span>
+    <div class="rp-tools">${back}${switcher}<span class="rp-hint">${pr.group ? `${esc(from.charAt(0).toUpperCase() + from.slice(1))} · ` : ""}${done + 1} of ${total}</span>
       <div class="rp-pbar"><i style="width:${Math.round((done / Math.max(1, total)) * 100)}%"></i></div></div>
     <div class="rp-scroll" data-scroll="proc"><div class="rp-pcard">
       <div class="rp-ptitle">${esc(plain(task.raw))}</div>
@@ -7489,6 +7581,12 @@ const CSS = `
 .rp-pgname{font-family:var(--display);font-weight:700;font-size:19px}
 .rp-pgtasks{margin-top:6px;padding-left:2px}
 .rp-pgtask{font-size:13px;color:var(--ink-2);padding:1px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rp-process .rp-tools.rp-pgby{margin-top:-6px}
+.rp-pgby .rp-hint{margin-left:0}
+.rp-pglink{cursor:pointer}
+.rp-pglink:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.rp-pgfrom{color:var(--ink-3)}
+.rp-pgdiv{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:18px 2px 8px}
 .rp-pgtask::before{content:"☐ ";color:var(--ink-3)}
 .rp-pgmore{color:var(--ink-3)}
 .rp-pgmore::before{content:""}
