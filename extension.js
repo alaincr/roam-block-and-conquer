@@ -4266,6 +4266,13 @@ async function onClick(e) {
     return render();
   }
   if ((el = closestData(t, "tpl"))) return onTemplate(el.dataset.tpl);
+  if ((el = closestData(t, "pfpage"))) {
+    const f = procFilter();
+    const l = el.dataset.pfpage;
+    // An active filter chip just comes off; any other chip includes, or with Shift/Alt excludes.
+    if (f.inc.has(l) || f.exc.has(l)) return procFilterToggle(l, el.dataset.pfname, f.exc.has(l));
+    return procFilterToggle(l, el.dataset.pfname, e.shiftKey || e.altKey);
+  }
   if ((el = closestData(t, "proc"))) return onProc(el.dataset.proc);
   if ((el = closestData(t, "bgoal"))) return editBlockGoal(el.dataset.bgoal);
   if ((el = closestData(t, "tbedit"))) return editTimeBlock(el.dataset.tbedit, parseYmd(el.dataset.date));
@@ -4489,6 +4496,16 @@ async function onProc(cmd) {
     return render();
   }
   if (k === "do") return procDecide(arg);
+  if (k === "pf") {
+    const f = procFilter();
+    if (arg === "more") f.more = !f.more;
+    if (arg === "clear") {
+      f.inc.clear();
+      f.exc.clear();
+      f.q = "";
+    }
+    return render();
+  }
   if (k === "page") {
     const pu = pageUidByTitle(arg);
     if (pu) openInSidebar(pu, true);
@@ -4684,17 +4701,44 @@ const procGrouping = () => {
   const g = setting("triageGroup", "page");
   return PROC_GROUPINGS.some(([k]) => k === g) ? g : "page";
 };
-const procList = (snap) => (ui.proc.source === "inbox" ? organize(snap).inbox : organize(snap).triage);
+const procAll = (snap) => (ui.proc.source === "inbox" ? organize(snap).inbox : organize(snap).triage);
+/* Page filter over Triage & Inbox, like Roam's linked-reference filters: keep only tasks that mention every included
+ * page and none of the excluded ones ("mention" as in Pages mentioned below). Kept while the planner is loaded. */
+const procFilter = () => (ui.procFilter = ui.procFilter || { inc: new Set(), exc: new Set(), names: {}, q: "", more: false });
+const procFiltering = () => procFilter().inc.size + procFilter().exc.size > 0;
+function procList(snap) {
+  const all = procAll(snap);
+  if (!procFiltering()) return all;
+  const f = procFilter();
+  return all.filter((t) => {
+    const m = procMentions(t);
+    for (const l of f.inc) if (!m.has(l)) return false;
+    for (const l of f.exc) if (m.has(l)) return false;
+    return true;
+  });
+}
+function procFilterToggle(l, name, exclude) {
+  const f = procFilter();
+  f.names[l] = name;
+  const [mine, other] = exclude ? [f.exc, f.inc] : [f.inc, f.exc];
+  other.delete(l);
+  if (mine.has(l)) mine.delete(l);
+  else mine.add(l);
+  f.q = "";
+  render();
+}
 // Not worth grouping by: checkbox pages, Better Tasks attributes, the planner's own pages, and dates (the date
 // groupings cover those).
 const procSkipMention = (name) => /^(TODO|DONE)$/.test(name) || /^BT_attr/i.test(name) || name.startsWith(`${prefix()}/`) || !!titleToDate(name);
 function procMentions(task) {
-  const ctx = getTaskContexts();
-  const out = new Map(); // lowercase title → title as written
-  const add = (l, name) => !out.has(l) && !procSkipMention(name) && out.set(l, name);
-  for (const set of [ctx.direct[task.uid], ctx.around[task.uid]]) if (set) for (const l of set) add(l, (ctx.names && ctx.names[l]) || l);
-  add(task.page.toLowerCase(), task.page);
-  return out;
+  return cached(`procMentions:${task.uid}`, () => {
+    const ctx = getTaskContexts();
+    const out = new Map(); // lowercase title → title as written
+    const add = (l, name) => !out.has(l) && !procSkipMention(name) && out.set(l, name);
+    for (const set of [ctx.direct[task.uid], ctx.around[task.uid]]) if (set) for (const l of set) add(l, (ctx.names && ctx.names[l]) || l);
+    add(task.page.toLowerCase(), task.page);
+    return out;
+  });
 }
 /* The groups one task is in, for a grouping. kind: page (a real page), date (a day, week, month or year of daily
  * notes), none (mentions no page). */
@@ -4775,7 +4819,7 @@ async function procGroup(key, kind) {
   if (!g) return;
   const list = g.tasks;
   const label = { someday: "Someday", done: "done", notask: "no longer needed" }[kind];
-  if (!(await confirmBox(`Mark all ${list.length} task${list.length === 1 ? "" : "s"} ${procGroupPhrase({ ...g, by })} as ${label}?`, "Yes"))) return;
+  if (!(await confirmBox(`Mark all ${list.length} task${list.length === 1 ? "" : "s"} ${procGroupPhrase({ ...g, by })}${procFiltering() ? " that match the filters" : ""} as ${label}?`, "Yes"))) return;
   await act(async () => {
     for (const t of list) {
       if (kind === "someday") await setSomeday(t.uid, true);
@@ -4784,10 +4828,34 @@ async function procGroup(key, kind) {
     }
   }, `${list.length} tasks → ${label}`);
 }
+/* The filter bar: active filters first, then the pages the shown tasks mention, with how many tasks mention each.
+ * Click a page to show only tasks that mention it, Shift-click (or Alt-click) to hide them; click an active one to drop it. */
+function procFilterBar(list) {
+  const f = procFilter();
+  const counts = new Map();
+  for (const t of list) for (const [l, name] of procMentions(t)) if (!f.inc.has(l)) counts.set(l, { name, n: ((counts.get(l) || {}).n || 0) + 1 });
+  const q = f.q.trim().toLowerCase();
+  let pages = [...counts].sort((a, b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name)).filter(([l]) => !f.exc.has(l));
+  if (q) pages = pages.filter(([l]) => l.includes(q));
+  const LIMIT = 12;
+  const shown = q || f.more ? pages : pages.slice(0, LIMIT);
+  const chip = (l, name, cls, extra) => `<button class="rp-pfchip ${cls}" data-pfpage="${esc(l)}" data-pfname="${esc(name)}" title="${cls ? "Click to remove this filter" : `Show only tasks that mention “${esc(name)}” · Shift-click to hide them`}">${esc(name)}${extra}</button>`;
+  const active = [...[...f.inc].map((l) => chip(l, f.names[l] || l, "rp-pfinc", `<i>×</i>`)), ...[...f.exc].map((l) => chip(l, f.names[l] || l, "rp-pfexc", `<i>×</i>`))].join("");
+  const rest = shown.map(([l, { name, n }]) => chip(l, name, "", `<b>${n}</b>`)).join("");
+  const more = !q && pages.length > LIMIT ? `<button class="rp-link" data-proc="pf:more">${f.more ? "Show fewer" : `+ ${pages.length - LIMIT} more`}</button>` : "";
+  return `<div class="rp-pfbar">
+    <div class="rp-pfrow"><span class="rp-pflabel">Filter by page</span>${active}
+      <input class="rp-filter rp-pffind" placeholder="Find a page…" value="${esc(f.q)}">
+      ${procFiltering() ? `<button class="rp-link" data-proc="pf:clear">Clear filters</button>` : ""}
+      <span class="rp-hint">Click: only tasks mentioning it · Shift-click: hide them</span></div>
+    <div class="rp-pfrow rp-pfpages ${f.more && !q ? "rp-pfall" : ""}">${rest || `<span class="rp-hint">${q ? "No page matches." : "No other pages mentioned."}</span>`}${more}</div>
+  </div>`;
+}
 function viewProcess(snap) {
   const org = organize(snap);
   const pr = ui.proc;
-  const all = pr.source === "inbox" ? org.inbox : org.triage;
+  const all = procList(snap);
+  const shownOf = procFiltering() ? `<span class="rp-pfshown">${all.length} of ${procAll(snap).length} shown</span>` : "";
   const srcName = pr.source === "inbox" ? "Inbox" : "Triage";
   const switcher = `<div class="rp-seg rp-seg-sm"><button class="rp-pill ${pr.source === "triage" ? "rp-on" : ""}" data-proc="src:triage">Triage ${org.triage.length}</button><button class="rp-pill ${pr.source === "inbox" ? "rp-on" : ""}" data-proc="src:inbox">Inbox ${org.inbox.length}</button></div>`;
   if (pr.mode === "groups") {
@@ -4802,7 +4870,7 @@ function viewProcess(snap) {
     };
     const groupBy = `<div class="rp-tools rp-pgby"><span class="rp-hint">Group by</span><div class="rp-seg rp-seg-sm">${PROC_GROUPINGS.map(
       ([k, l]) => `<button class="rp-pill ${by === k ? "rp-on" : ""}" data-proc="groupby:${k}">${l}</button>`
-    ).join("")}</div>${by === "mentions" && groups.length ? `<span class="rp-hint">${groups.filter((g) => g.kind === "page").length} pages</span>` : ""}</div>`;
+    ).join("")}</div>${shownOf}${by === "mentions" && groups.length ? `<span class="rp-hint">${groups.filter((g) => g.kind === "page").length} pages</span>` : ""}</div>`;
     let prevKind = null;
     const rows = groups
       .map((g) => {
@@ -4823,9 +4891,9 @@ function viewProcess(snap) {
       .join("");
     return `<div class="rp-single rp-process">
       <div class="rp-tools">${switcher}<span class="rp-hint">${hints[by]} Clear whole groups first, then go one by one.</span>
-        <span style="flex:1"></span><button class="rp-pill rp-primary" data-proc="one:" ${all.length ? "" : "disabled"}>Go through all ${all.length}, one by one →</button></div>
-      ${groupBy}
-      <div class="rp-scroll" data-scroll="proc">${rows || `<div class="rp-pdone">${srcName} is empty. Nicely done.</div>`}</div></div>`;
+        <span style="flex:1"></span><button class="rp-pill rp-primary" data-proc="one:" ${all.length ? "" : "disabled"}>Go through all ${all.length}${procFiltering() ? " shown" : ""}, one by one →</button></div>
+      ${groupBy}${procFilterBar(all)}
+      <div class="rp-scroll" data-scroll="proc">${rows || `<div class="rp-pdone">${procFiltering() ? `No task matches these filters. <button class="rp-pill" data-proc="pf:clear">Clear filters</button>` : `${srcName} is empty. Nicely done.`}</div>`}</div></div>`;
   }
   const queue = procQueue(snap);
   const total = queue.length + pr.seen.size;
@@ -4834,14 +4902,14 @@ function viewProcess(snap) {
   const from = pr.group ? procGroupPhrase(pr.group) : "";
   if (!task)
     return `<div class="rp-single rp-process"><div class="rp-tools">${back}${switcher}</div>
-      <div class="rp-pdone">${pr.group ? `Done with the tasks ${esc(from)}.` : `${srcName} is clear.`} <button class="rp-pill" data-proc="groups">Back to groups</button></div></div>`;
+      <div class="rp-pdone">${pr.group ? `Done with the tasks ${esc(from)}.` : procFiltering() ? "Done with the tasks that match the filters." : `${srcName} is clear.`} <button class="rp-pill" data-proc="groups">Back to groups</button></div></div>`;
   const parts = contextParts(task.uid);
   const done = pr.seen.size;
   const btns = Object.entries(PROC_KEYS)
     .map(([k, [kind, label]]) => `<button class="rp-pkey" data-proc="do:${kind}"><kbd>${k.toUpperCase()}</kbd>${label}</button>`)
     .join("");
   return `<div class="rp-single rp-process">
-    <div class="rp-tools">${back}${switcher}<span class="rp-hint">${pr.group ? `${esc(from.charAt(0).toUpperCase() + from.slice(1))} · ` : ""}${done + 1} of ${total}</span>
+    <div class="rp-tools">${back}${switcher}<span class="rp-hint">${pr.group ? `${esc(from.charAt(0).toUpperCase() + from.slice(1))} · ` : ""}${done + 1} of ${total}${procFiltering() ? " · filtered" : ""}</span>
       <div class="rp-pbar"><i style="width:${Math.round((done / Math.max(1, total)) * 100)}%"></i></div></div>
     <div class="rp-scroll" data-scroll="proc"><div class="rp-pcard">
       <div class="rp-ptitle">${esc(plain(task.raw))}</div>
@@ -5122,6 +5190,12 @@ async function onKeydown(e) {
 
 let filterTimer = null;
 function onInput(e) {
+  if (e.target.classList.contains("rp-pffind")) {
+    procFilter().q = e.target.value;
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(render, 150);
+    return;
+  }
   if (e.target.classList.contains("rp-filter")) {
     ui.filter = e.target.value;
     clearTimeout(filterTimer);
@@ -6308,6 +6382,21 @@ const CSS = `
 .rp-pglink:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 .rp-pgfrom{color:var(--ink-3)}
 .rp-pgdiv{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:18px 2px 8px}
+.rp-pfbar{margin:-4px 0 14px;padding:8px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--sheet)}
+.rp-pfrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.rp-pfrow + .rp-pfrow{margin-top:6px}
+.rp-pfbar .rp-hint{margin-left:auto}
+.rp-pfbar .rp-pfpages .rp-hint{margin-left:0}
+.rp-pfpages.rp-pfall{max-height:150px;overflow:auto}
+.rp-pflabel{font-size:12px;font-weight:600;color:var(--ink-2);margin-right:2px}
+.rp-pffind.rp-filter{flex:0 1 180px;min-width:120px;padding:3px 10px;font-size:12.5px}
+.rp-pfchip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;line-height:20px;padding:1px 9px;border:1px solid var(--rule);border-radius:999px;background:var(--paper);color:var(--ink);cursor:pointer;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.rp-pfchip:hover{border-color:var(--accent);color:var(--accent)}
+.rp-pfchip b{font-weight:600;font-size:11px;color:var(--ink-3)}
+.rp-pfchip i{font-style:normal;opacity:.7}
+.rp-pfchip.rp-pfinc{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.rp-pfchip.rp-pfexc{background:var(--warn-soft);border-color:var(--warn);color:var(--warn);text-decoration:line-through}
+.rp-pfshown{font-size:12px;font-weight:600;color:var(--accent)}
 .rp-pgtask::before{content:"☐ ";color:var(--ink-3)}
 .rp-pgmore{color:var(--ink-3)}
 .rp-pgmore::before{content:""}
@@ -6733,6 +6822,7 @@ const CSS = `
   /* triage */
   #${PANEL_ID} .rp-pghead .rp-pgname{flex:1 1 100%;font-size:17px}
   #${PANEL_ID} .rp-pghead > span[style]{display:none}
+  #${PANEL_ID} .rp-pfbar .rp-hint{display:none}
   #${PANEL_ID} .rp-pgroup{padding:10px 12px}
   #${PANEL_ID} .rp-pcard{padding:14px 14px;border-radius:12px}
   #${PANEL_ID} .rp-ptitle{font-size:24px}
